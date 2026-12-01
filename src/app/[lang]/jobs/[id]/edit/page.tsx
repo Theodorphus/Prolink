@@ -32,6 +32,7 @@ export default async function EditJobPage(props: { params: Promise<{ id: string 
     .from('offers')
     .select('id', { count: 'exact', head: true })
     .eq('job_id', id)
+    .neq('status', 'question')
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-10">

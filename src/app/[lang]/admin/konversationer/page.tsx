@@ -93,7 +93,7 @@ export default async function AdminConversationsPage(props: { searchParams: Prom
                 {row.inquiry && <Badge variant="info">Förfrågan</Badge>}
                 {row.offer ? (
                   <>
-                    <span>{formatCurrency(Number(row.offer.price))}{row.offer.priceType === 'hourly' ? '/tim' : ''}</span>
+                    <span>{row.offer.price === null ? 'Fråga, ingen offert ännu' : `${formatCurrency(Number(row.offer.price))}${row.offer.priceType === 'hourly' ? '/tim' : ''}`}</span>
                     <span>· {row.offer.messages} {row.offer.messages === 1 ? 'meddelande' : 'meddelanden'}</span>
                     <StatusBadge status={row.offer.status} />
                   </>

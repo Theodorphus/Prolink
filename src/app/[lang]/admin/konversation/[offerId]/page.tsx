@@ -64,7 +64,7 @@ export default async function AdminConversationPage(props: { params: Promise<{ o
 
       <section className="surface mt-6 p-5">
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-semibold text-slate-900">Offert: {formatCurrency(offer.price)}{offer.price_type === 'hourly' ? '/tim' : ''}</span>
+          <span className="font-semibold text-slate-900">{offer.price === null ? 'Fråga, ingen offert ännu' : `Offert: ${formatCurrency(offer.price)}${offer.price_type === 'hourly' ? '/tim' : ''}`}</span>
           {offer.timeline && <span className="text-slate-500">· {offer.timeline}</span>}
           <StatusBadge status={offer.status} />
           <time className="ml-auto text-xs tabular-nums text-slate-500">{formatDateTime(offer.created_at, 'sv')}</time>

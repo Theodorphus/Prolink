@@ -471,4 +471,65 @@ test('real PostgreSQL migration replay and marketplace authorization', async t =
     assert.deepEqual(await closedMails('Archived open'), [second])
   })
 
+  await t.test('a provider can ask before quoting, and the question becomes the quote with its chat', async () => {
+    const buyer = 'd1111111-1111-4111-8111-111111111111'
+    const asker = 'd2222222-2222-4222-8222-222222222222'
+    await db.query(`insert into auth.users values ($1, '{"name":"Asked","role":"customer"}'), ($2, '{"name":"Asker","role":"provider"}')`, [buyer, asker])
+    await db.query('delete from write_quotas')
+    const job = (await as(buyer, `insert into jobs(customer_id,title,description,category) values ($1,'Question job','A sufficiently long description','webbutveckling') returning id`, [buyer])).rows[0].id
+    const ask = (who, messageId, text = 'Finns det en befintlig webbplats?') => as(who, 'select ask_question($1,$2,$3) as id', [job, messageId, text])
+    const count = async id => (await db.query('select count(*)::int as n from messages where offer_id=$1', [id])).rows[0].n
+    const mails = async id => (await db.query(`select kind, recipient_id from notification_outbox where dedupe_key in ($1, $2) or dedupe_key like $3 order by kind`, [`offer:${id}`, `question:${id}`, `message:${id}:%`])).rows.map(row => `${row.kind}:${row.recipient_id}`)
+
+    // Bara en frilansare som inte äger uppdraget får fråga, och en fråga går
+    // inte att skapa direkt i tabellen. En offert utan innehåll nekas som förut.
+    await assert.rejects(ask(customer, null), { code: '42501' })
+    await assert.rejects(ask(buyer, null), { code: '42501' })
+    await assert.rejects(ask(asker, null, '   '), { code: '23514' })
+    await assert.rejects(as(asker, `insert into offers(job_id,provider_id,status) values ($1,$2,'question')`, [job, asker]), { code: '42501' })
+    await assert.rejects(as(asker, `insert into offers(job_id,provider_id) values ($1,$2)`, [job, asker]), { code: '23514' })
+
+    // Ett nytt försök med samma meddelande-id ger varken en ny konversation eller ett nytt meddelande.
+    const messageId = 'd3333333-3333-4333-8333-333333333333'
+    const thread = (await ask(asker, messageId)).rows[0].id
+    assert.equal((await ask(asker, messageId)).rows[0].id, thread)
+    assert.equal(await count(thread), 1)
+    assert.deepEqual((await db.query('select status, price, timeline, description from offers where id=$1', [thread])).rows[0], { status: 'question', price: null, timeline: null, description: null })
+
+    // Kunden får ett mejl om frågan, inte om en offert eller ett chattmeddelande,
+    // och ser den som oläst. Ingen annan ser den.
+    assert.deepEqual(await mails(thread), [`question:${buyer}`])
+    assert.deepEqual((await as(buyer, 'select status, unread, price from conversation_list(1) where id=$1', [thread])).rows, [{ status: 'question', unread: true, price: null }])
+    assert.equal((await as(outsider, 'select id from offers where id=$1', [thread])).rows.length, 0)
+    await as(buyer, `insert into messages(offer_id,sender_id,content) values ($1,$2,'Ja, den finns')`, [thread, buyer])
+    assert.deepEqual(await mails(thread), [`message:${asker}`, `question:${buyer}`])
+
+    // En fråga kan inte accepteras eller redigeras som en offert, och ger inga påminnelser om obesvarade offerter.
+    await assert.rejects(as(buyer, `select transition_offer($1,'accepted')`, [thread]), { code: '23514' })
+    await assert.rejects(as(asker, `select edit_offer($1,100,'fixed','Two days','A sufficiently long offer')`, [thread]), { code: '23514' })
+    await db.query(`update offers set created_at = now() - interval '4 days' where id=$1`, [thread])
+    await db.query('select queue_offer_reminders()')
+    assert.equal((await db.query('select count(*)::int as n from notification_outbox where dedupe_key like $1', [`reminder_offers:${job}:%`])).rows[0].n, 0)
+
+    // Offerten lämnas på frågans rad, bara av frilansaren. Den räknas som ny
+    // för kunden och från nu, och kunden får mejlet om en ny offert en gång.
+    const submit = who => as(who, `select offer_from_question($1,1500,'fixed','Two weeks','A sufficiently long offer')`, [thread])
+    await assert.rejects(submit(buyer), { code: '42501' })
+    await assert.rejects(submit(outsider), { code: '42501' })
+    await as(buyer, 'select mark_offer_read($1)', [thread])
+    await submit(asker)
+    await submit(asker)
+    const offer = (await db.query(`select status, price::int as price, timeline, customer_read_at, created_at > now() - interval '1 minute' as fresh from offers where id=$1`, [thread])).rows[0]
+    assert.deepEqual(offer, { status: 'pending', price: 1500, timeline: 'Two weeks', customer_read_at: null, fresh: true })
+    assert.deepEqual(await mails(thread), [`message:${asker}`, `offer:${buyer}`, `question:${buyer}`])
+    assert.equal(await count(thread), 2)
+
+    // En fråga efter offerten hamnar i samma chatt. När uppdraget har stängts
+    // går det inte att börja fråga.
+    assert.equal((await ask(asker, null, 'En fråga till')).rows[0].id, thread)
+    assert.equal(await count(thread), 3)
+    await as(buyer, `select transition_offer($1,'accepted')`, [thread])
+    await assert.rejects(ask(outsider, null), { code: '23514' })
+  })
+
 })

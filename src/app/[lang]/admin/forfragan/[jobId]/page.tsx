@@ -62,7 +62,7 @@ export default async function AdminInquiryPage(props: { params: Promise<{ jobId:
         <p className="mt-3 text-sm text-slate-600">
           {closed
             ? `Förfrågan stängdes utan att ${nameOf(job.requested_provider_id)} skickade någon offert.`
-            : `${nameOf(job.requested_provider_id)} har inte svarat med en offert ännu. Chatten öppnas först när en offert finns.`}
+            : `${nameOf(job.requested_provider_id)} har inte svarat ännu. Chatten öppnas när frilansaren ställer en fråga eller skickar en offert.`}
         </p>
       ) : (
         <ul className="surface mt-3 divide-y divide-slate-100">
@@ -72,12 +72,12 @@ export default async function AdminInquiryPage(props: { params: Promise<{ jobId:
               <li key={offer.id}>
                 <Link href={`/admin/konversation/${offer.id}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm hover:bg-slate-50">
                   <span>
-                    <span className="font-semibold text-slate-900">Offert: {formatCurrency(Number(offer.price))}{offer.price_type === 'hourly' ? '/tim' : ''}</span>
+                    <span className="font-semibold text-slate-900">{offer.price === null ? 'Fråga, ingen offert ännu' : `Offert: ${formatCurrency(Number(offer.price))}${offer.price_type === 'hourly' ? '/tim' : ''}`}</span>
                     <span className="ml-2 text-xs text-slate-500">{when(offer.created_at)} · {messages} {messages === 1 ? 'meddelande' : 'meddelanden'}</span>
                   </span>
                   <span className="flex items-center gap-2">
                     <StatusBadge status={offer.status} />
-                    <span className="text-xs font-semibold text-blue-700">Läs offert och chatt →</span>
+                    <span className="text-xs font-semibold text-blue-700">{offer.price === null ? 'Läs chatten →' : 'Läs offert och chatt →'}</span>
                   </span>
                 </Link>
               </li>

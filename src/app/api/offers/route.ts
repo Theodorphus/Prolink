@@ -28,10 +28,11 @@ export async function POST(request: NextRequest) {
 
   if (!job) return NextResponse.json({ error: 'Uppdraget hittades inte' }, { status: 404 })
   // Recover an already committed offer after a lost HTTP response, even if the
-  // customer has since accepted it and closed the job.
-  const { data: existing, error: existingError } = await supabase.from('offers').select('id').eq('job_id', input.jobId).eq('provider_id', user.id).maybeSingle()
+  // customer has since accepted it and closed the job. En fråga är ännu ingen
+  // offert: den blir offerten nedan.
+  const { data: existing, error: existingError } = await supabase.from('offers').select('id, status').eq('job_id', input.jobId).eq('provider_id', user.id).maybeSingle()
   if (existingError) return NextResponse.json({ error: 'Offerten kunde inte kontrolleras' }, { status: 500 })
-  if (existing) return NextResponse.json(existing)
+  if (existing && existing.status !== 'question') return NextResponse.json({ id: existing.id })
   if (!canSubmitOffer({
     actorId: user.id,
     actorRole: profile?.role,
@@ -43,6 +44,10 @@ export async function POST(request: NextRequest) {
       { status: job.status !== 'open' ? 409 : 403 }
     )
   }
+
+  // Frilansaren har ställt en fråga först. Offerten läggs på samma rad, så att
+  // chatten följer med (migration 041).
+  if (existing) return submitOnQuestion(supabase, existing.id, input)
 
   const { data: offer, error } = await supabase
     .from('offers')
@@ -62,8 +67,10 @@ export async function POST(request: NextRequest) {
 
   if (error) {
     if (error.code === '23505') {
-      const { data: saved } = await supabase.from('offers').select('id').eq('job_id', input.jobId).eq('provider_id', user.id).maybeSingle()
-      if (saved) return NextResponse.json(saved)
+      // En fråga eller offert från en annan flik hann före.
+      const { data: saved } = await supabase.from('offers').select('id, status').eq('job_id', input.jobId).eq('provider_id', user.id).maybeSingle()
+      if (saved?.status === 'question') return submitOnQuestion(supabase, saved.id, input)
+      if (saved) return NextResponse.json({ id: saved.id })
       return NextResponse.json({ error: 'Du har redan skickat en offert på uppdraget' }, { status: 409 })
     }
     if (error.code === '42501') {
@@ -73,4 +80,22 @@ export async function POST(request: NextRequest) {
   }
 
   return NextResponse.json(offer, { status: 201 })
+}
+
+async function submitOnQuestion(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  offerId: string,
+  input: OfferContent,
+) {
+  const { error } = await supabase.rpc('offer_from_question', {
+    p_offer_id: offerId,
+    p_price: input.price,
+    p_price_type: input.price_type,
+    p_timeline: input.timeline,
+    p_description: input.description,
+  })
+  if (error?.code === '23514') return NextResponse.json({ error: msg('Uppdraget är inte längre öppet') }, { status: 409 })
+  if (error?.code === '42501') return NextResponse.json({ error: msg('Ej behörig att lämna offert') }, { status: 403 })
+  if (error) return NextResponse.json({ error: 'Offerten kunde inte sparas' }, { status: 500 })
+  return NextResponse.json({ id: offerId }, { status: 201 })
 }

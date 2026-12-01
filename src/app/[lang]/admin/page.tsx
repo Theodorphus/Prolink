@@ -11,7 +11,7 @@ import { Alerts, Funnel, JobActivity, RecentList, Section, StatTile, Table, day,
 export const metadata: Metadata = { title: 'Admin', robots: { index: false, follow: false } }
 
 const EVENT_LABEL = {
-  user: 'Konto', job: 'Uppdrag', inquiry: 'Förfrågan', offer: 'Offert', service: 'Tjänst', review: 'Recension', message: 'Chatt',
+  user: 'Konto', job: 'Uppdrag', inquiry: 'Förfrågan', offer: 'Offert', question: 'Fråga', service: 'Tjänst', review: 'Recension', message: 'Chatt',
 } as const
 
 const NAV = [

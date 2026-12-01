@@ -41,12 +41,16 @@ function weekStart(time) {
 }
 
 export function buildAdminInsights(input, now = Date.now()) {
-  const { users, authUsers, privateProfiles, jobs, offers, messages, services, reviews, outbox, internalEmails } = input
+  const { users, authUsers, privateProfiles, jobs, offers: threads, messages, services, reviews, outbox, internalEmails } = input
+  // En fråga före offert är en rad i offers utan pris (migration 041). Den är
+  // en konversation men ingen offert, så den hålls utanför offertsiffrorna.
+  const offers = threads.filter(offer => offer.status !== 'question')
+  const questions = threads.filter(offer => offer.status === 'question')
   const internal = new Set(internalEmails.map(email => email.toLowerCase()))
   const authById = new Map(authUsers.map(user => [user.id, user]))
   const usersById = new Map(users.map(user => [user.id, user]))
   const jobsById = new Map(jobs.map(job => [job.id, job]))
-  const offersById = new Map(offers.map(offer => [offer.id, offer]))
+  const offersById = new Map(threads.map(offer => [offer.id, offer]))
   const servicesById = new Map(services.map(service => [service.id, service]))
   // Ett konto som Supabase Auth inte kan läsa in (t.ex. skapat direkt med SQL
   // som seed-data) kan inte logga in och är därför inte en riktig användare.
@@ -264,6 +268,7 @@ export function buildAdminInsights(input, now = Date.now()) {
     ...people.map(p => ({ at: p.createdAt, kind: 'user', text: `${p.name} registrerade sig som ${p.role === 'customer' ? 'köpare' : 'frilansare'}`, href: `/profile/${p.id}`, internal: p.internal })),
     ...allJobs.map(j => ({ at: j.createdAt, kind: j.direct ? 'inquiry' : 'job', text: j.direct ? `${j.customerName} skickade en förfrågan till ${j.requestedProviderName}${j.serviceTitle ? ` om tjänsten ${j.serviceTitle}` : ''}: ${j.title}` : `${j.customerName} publicerade uppdraget ${j.title}`, href: j.href, internal: isInternal(j.customerId) })),
     ...offers.map(o => ({ at: o.created_at, kind: 'offer', text: `${nameOf(o.provider_id)} skickade en offert på ${jobsById.get(o.job_id)?.title ?? 'ett uppdrag'}`, href: jobHref(jobsById.get(o.job_id) ?? { id: o.job_id }), internal: isInternal(o.provider_id) })),
+    ...questions.map(q => ({ at: q.created_at, kind: 'question', text: `${nameOf(q.provider_id)} ställde en fråga om ${jobsById.get(q.job_id)?.title ?? 'ett uppdrag'}`, href: `/admin/konversation/${q.id}`, internal: isInternal(q.provider_id) })),
     ...serviceRows.map(s => ({ at: s.createdAt, kind: 'service', text: `${s.providerName} publicerade tjänsten ${s.title}`, href: `/services/${s.id}`, internal: s.internal })),
     ...reviews.map(r => ({ at: r.created_at, kind: 'review', text: `${nameOf(r.reviewer_id)} gav ${nameOf(r.reviewee_id)} ${r.rating}/5`, href: `/profile/${r.reviewee_id}`, internal: isInternal(r.reviewer_id) })),
     ...conversations,

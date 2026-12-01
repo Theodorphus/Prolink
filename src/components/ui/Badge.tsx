@@ -54,6 +54,7 @@ export function StatusBadge({ status, jobClosed = false }: { status: string; job
   const map: Record<string, { label: string; variant: BadgeVariant }> = {
     open: { label: msg('Öppet'), variant: 'success' },
     closed: { label: msg('Stängt'), variant: 'default' },
+    question: { label: msg('Fråga'), variant: 'info' },
     pending: { label: msg('Inväntar svar'), variant: 'warning' },
     accepted: { label: msg('Accepterad'), variant: 'success' },
     rejected: { label: msg('Avslagen'), variant: 'danger' },

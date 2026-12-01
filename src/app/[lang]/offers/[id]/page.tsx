@@ -73,6 +73,8 @@ export default async function OfferPage(
   const hasReviewed = reviews?.some(r => r.reviewer_id === user.id) ?? false
 
   if (!isCustomer && !isProvider) redirect(localePath(locale, '/'))
+  // En fråga före offert har inget pris eller innehåll att visa, bara chatten.
+  if (offer.status === 'question') redirect(localePath(locale, `/messages/${offer.id}`))
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-12">

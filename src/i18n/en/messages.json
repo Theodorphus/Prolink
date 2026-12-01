@@ -131,5 +131,7 @@
   "Lyft är inte tillgängligt just nu.": "Boosting is not available right now.",
   "Uppdraget hittades inte.": "The assignment was not found.",
   "Bara öppna uppdrag kan lyftas.": "Only open assignments can be boosted.",
-  "En förfrågan till en frilansare kan inte lyftas.": "A request to a freelancer cannot be boosted."
+  "En förfrågan till en frilansare kan inte lyftas.": "A request to a freelancer cannot be boosted.",
+  "Frågan kunde inte skickas": "The question could not be sent",
+  "Ej behörig att ställa frågor om uppdraget": "Not authorised to ask questions about this job"
 }

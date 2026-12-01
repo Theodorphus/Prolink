@@ -65,12 +65,12 @@ export default function OfferCard({ offer, isOwner, currentUserId }: OfferCardPr
             </div>
           </div>
           <div className="text-right">
-            <p className="font-bold text-blue-600">{formatCurrency(offer.price, locale)}</p>
+            <p className="font-bold text-blue-600">{offer.price !== null && formatCurrency(offer.price, locale)}</p>
             <StatusBadge status={offer.status} />
           </div>
         </div>
 
-        <LinkifiedText text={offer.description} className="text-sm text-gray-700 mb-2 whitespace-pre-wrap" />
+        <LinkifiedText text={offer.description ?? ''} className="text-sm text-gray-700 mb-2 whitespace-pre-wrap" />
         <p className="text-xs text-gray-500">{t('Tidsestimat')}: {offer.timeline}</p>
       </CardBody>
 
