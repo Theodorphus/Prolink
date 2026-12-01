@@ -37,6 +37,7 @@ export default async function MessagesPage(props: { params: Promise<{ offerId: s
 
   const isCustomer = user.id === job?.customer_id
   const isProvider = user.id === offer.provider_id
+  const jobOpen = job?.status === 'open' && job?.archived_at == null
 
   if (!isCustomer && !isProvider) redirect(localePath(locale, '/'))
 
@@ -70,19 +71,41 @@ export default async function MessagesPage(props: { params: Promise<{ offerId: s
       </div>
 
       {/* Chatten hör till en offert. Utan den här raden såg kunden bara en tom
-          chatt och fick aldrig veta att det fanns en offert att svara på. */}
+          chatt och fick aldrig veta att det fanns en offert att svara på. En
+          fråga före offert har inget pris; raden säger i stället vad som väntar. */}
       <MarkOfferRead offerId={offer.id} />
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-semibold text-slate-900">
-            {isCustomer ? t('Offert från {name}', { name: provider?.name ?? t('leverantören') }) : t('Din offert')}: {formatCurrency(offer.price, locale)}{offer.price_type === 'hourly' ? t('/tim') : ''}
-          </span>
-          <StatusBadge status={offer.status} jobClosed={job?.status !== 'open' || job?.archived_at != null} />
+      {offer.status === 'question' ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3">
+          <p className="text-sm text-slate-900">
+            {isCustomer
+              ? t('{name} vill veta mer innan offerten. Ett kort svar ger en bättre offert.', { name: provider?.name ?? t('Frilansaren') })
+              : jobOpen
+                ? t('Ingen offert ännu. När du vet tillräckligt lämnar du den, så hamnar den här.')
+                : t('Uppdraget tar inte längre emot offerter.')}
+          </p>
+          {isProvider && jobOpen ? (
+            <Link href={`/jobs/${job?.id}/offer`} className="rounded-lg bg-blue-700 px-3 py-1.5 text-sm font-bold text-white hover:bg-blue-800">
+              {t('Lämna offert')}
+            </Link>
+          ) : (
+            <Link href={`/jobs/${job?.id}`} className="text-sm font-bold text-blue-700 hover:underline">
+              {t('Visa uppdraget')}
+            </Link>
+          )}
         </div>
-        <Link href={`/offers/${offer.id}`} className="text-sm font-bold text-blue-700 hover:underline">
-          {isCustomer && offer.status === 'pending' && job?.status === 'open' && job?.archived_at == null ? t('Läs offerten och svara') : t('Visa offerten')}
-        </Link>
-      </div>
+      ) : (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-semibold text-slate-900">
+              {isCustomer ? t('Offert från {name}', { name: provider?.name ?? t('leverantören') }) : t('Din offert')}: {formatCurrency(offer.price, locale)}{offer.price_type === 'hourly' ? t('/tim') : ''}
+            </span>
+            <StatusBadge status={offer.status} jobClosed={!jobOpen} />
+          </div>
+          <Link href={`/offers/${offer.id}`} className="text-sm font-bold text-blue-700 hover:underline">
+            {isCustomer && offer.status === 'pending' && jobOpen ? t('Läs offerten och svara') : t('Visa offerten')}
+          </Link>
+        </div>
+      )}
 
       <ChatWindow
         offerId={params.offerId}

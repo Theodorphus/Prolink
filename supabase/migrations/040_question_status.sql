@@ -1,0 +1,12 @@
+-- Frågor före offert, del 1 av 2.
+--
+-- En frilansare kunde inte skriva till uppdragsgivaren utan att först lämna en
+-- offert, eftersom chatten hör till en offert. Nu kan frilansaren ställa en
+-- fråga först. Frågan blir en rad i offers med statusen 'question', och när
+-- frilansaren sedan lämnar offert blir samma rad offerten, så att chatten
+-- följer med. Resten finns i 041.
+--
+-- Ett nytt enum-värde kan inte användas i samma transaktion som det läggs
+-- till i, så värdet ligger i en egen migration. Kör 040 och 041 var för sig,
+-- i den ordningen, även i SQL-editorn.
+alter type public.offer_status add value if not exists 'question';

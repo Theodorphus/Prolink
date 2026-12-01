@@ -123,23 +123,42 @@ export default async function JobPage(props: { params: Promise<{ id: string }>; 
           ? t('Hybrid')
           : null
 
+  // En fråga före offert ligger i samma tabell men är ingen offert (migration
+  // 041). Ägaren ser frågorna för sig, med det senaste meddelandet, och svarar
+  // i chatten.
+  const realOffers = offers?.filter(offer => offer.status !== 'question') ?? []
+  const questions = offers?.filter(offer => offer.status === 'question') ?? []
+  const latestByQuestion = new Map(await Promise.all(questions.map(async question => {
+    const { data: latest } = await supabase
+      .from('messages')
+      .select('sender_id, content, created_at')
+      .eq('offer_id', question.id)
+      .order('created_at', { ascending: false }).order('id', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    return [question.id, latest] as const
+  })))
+
   // Offerttabellen är läsbar endast för uppdragets parter, så en publik besökare
   // skulle alltid få noll. Siffran visas därför bara för ägaren, där den stämmer.
-  const offerCount = isOwner ? offers?.length ?? 0 : null
+  const offerCount = isOwner ? realOffers.length : null
+  // Den som frågat men inte lämnat offert har en konversation men ingen offert att visa.
+  const asked = existingOffer?.status === 'question'
 
   // På mobil hamnar sidokolumnen under beskrivningen, som kan vara lång, så
   // huvudknappen upprepas i en fast list längst ned. Samma val som i sidokolumnen.
-  const mobileAction = isOwner
-    ? null
-    : existingOffer
-      ? { href: `/offers/${existingOffer.id}`, label: t('Visa din offert') }
-      : job.status !== 'open'
-        ? null
-        : isProvider
-          ? { href: `/jobs/${job.id}/offer`, label: t('Lämna offert') }
-          : user
-            ? null
-            : { href: `/login?redirect=/jobs/${job.id}/offer`, label: t('Logga in för att lämna offert') }
+  const mobileAction = (() => {
+    if (isOwner) return null
+    if (existingOffer && asked) {
+      return job.status === 'open'
+        ? { href: `/jobs/${job.id}/offer`, label: t('Lämna offert') }
+        : { href: `/messages/${existingOffer.id}`, label: t('Visa konversationen') }
+    }
+    if (existingOffer) return { href: `/offers/${existingOffer.id}`, label: t('Visa din offert') }
+    if (job.status !== 'open') return null
+    if (isProvider) return { href: `/jobs/${job.id}/offer`, label: t('Lämna offert') }
+    return user ? null : { href: `/login?redirect=/jobs/${job.id}/offer`, label: t('Logga in för att lämna offert') }
+  })()
 
   return (
     <div className={`px-4 py-12 sm:px-6 lg:px-8 ${mobileAction ? 'pb-28 lg:pb-12' : ''}`}>
@@ -250,7 +269,7 @@ export default async function JobPage(props: { params: Promise<{ id: string }>; 
                 </div>
 
                 <div className="space-y-3">
-                  {offers?.map(offer => {
+                  {realOffers.map(offer => {
                     const provider = Array.isArray(offer.provider) ? offer.provider[0] : offer.provider
                     return (
                       <Link key={offer.id} href={`/offers/${offer.id}`} className="block">
@@ -297,11 +316,68 @@ export default async function JobPage(props: { params: Promise<{ id: string }>; 
                     )
                   })}
 
-                  {(!offers || offers.length === 0) && (
+                  {realOffers.length === 0 && (
                     <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
                       {t('Inga offerter ännu. Du får en avisering när någon svarar.')}
                     </div>
                   )}
+                </div>
+              </section>
+            )}
+
+            {isOwner && questions.length > 0 && (
+              <section>
+                <div className="mb-4">
+                  <p className="page-eyebrow">{t('Innan offert')}</p>
+                  <h2 className="page-heading mt-1 text-2xl">{t('Frågor')} ({questions.length})</h2>
+                  <p className="mt-1 text-sm text-slate-600">
+                    {t('Frilansare som vill veta mer innan de lämnar offert. Ett kort svar ger bättre offerter.')}
+                  </p>
+                </div>
+
+                <div className="space-y-3">
+                  {questions.map(question => {
+                    const provider = Array.isArray(question.provider) ? question.provider[0] : question.provider
+                    const latest = latestByQuestion.get(question.id)
+                    // Oläst om frilansaren skrev sist och kunden inte läst det.
+                    const unread = Boolean(latest && latest.sender_id !== user?.id
+                      && (!question.customer_read_at || Date.parse(latest.created_at) > Date.parse(question.customer_read_at)))
+                    return (
+                      <Link key={question.id} href={`/messages/${question.id}`} className="block">
+                        <article className={`surface surface-interactive p-5 ${unread ? 'border-blue-400 bg-blue-50/40' : ''}`}>
+                          <div className="flex items-center justify-between gap-4">
+                            <div className="flex items-center gap-3">
+                              {provider?.avatar_url ? (
+                                <Image
+                                  src={provider.avatar_url}
+                                  alt={provider.name}
+                                  width={40}
+                                  height={40}
+                                  className="h-10 w-10 rounded-full object-cover"
+                                />
+                              ) : (
+                                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-900 font-bold text-white">
+                                  {provider?.name?.[0] ?? '?'}
+                                </span>
+                              )}
+                              <p className="font-bold">
+                                {provider?.name ?? t('Leverantör')}
+                                {unread && (
+                                  <span className="ml-2 rounded-full bg-blue-600 px-2 py-0.5 text-xs font-bold text-white">{t('Oläst')}</span>
+                                )}
+                              </p>
+                            </div>
+                            <span className="shrink-0 text-sm font-bold text-blue-700">{t('Svara i chatten')} →</span>
+                          </div>
+                          {latest && (
+                            <p className="mt-4 line-clamp-2 text-sm leading-6 text-slate-600">
+                              {latest.sender_id === user?.id ? t('Du: ') : ''}{latest.content || t('Bilaga')}
+                            </p>
+                          )}
+                        </article>
+                      </Link>
+                    )
+                  })}
                 </div>
               </section>
             )}
@@ -357,6 +433,30 @@ export default async function JobPage(props: { params: Promise<{ id: string }>; 
                   )}
                 </CardBody>
               </Card>
+            ) : existingOffer && asked ? (
+              <Card>
+                <CardBody className="space-y-3">
+                  <p className="text-sm leading-6 text-slate-600">
+                    {job.status === 'open'
+                      ? t('Du har ställt en fråga om uppdraget. När du vet tillräckligt lämnar du offert, och chatten följer med.')
+                      : t('Du har ställt en fråga om uppdraget. Det tar inte längre emot offerter.')}
+                  </p>
+                  {job.status === 'open' && (
+                    <Link
+                      href={`/jobs/${job.id}/offer`}
+                      className="block rounded-xl bg-blue-700 px-6 py-4 text-center text-sm font-bold text-white shadow-lg shadow-blue-700/20 transition hover:-translate-y-0.5 hover:bg-blue-800"
+                    >
+                      {t('Lämna offert')}
+                    </Link>
+                  )}
+                  <Link
+                    href={`/messages/${existingOffer.id}`}
+                    className="block rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-center text-sm font-semibold text-slate-800 transition hover:border-slate-300 hover:shadow-sm"
+                  >
+                    {t('Visa konversationen')}
+                  </Link>
+                </CardBody>
+              </Card>
             ) : existingOffer ? (
               // Kontrolleras före stängt-läget: när en offert accepteras stängs
               // uppdraget, och då tappade den vinnande leverantören länken.
@@ -373,29 +473,48 @@ export default async function JobPage(props: { params: Promise<{ id: string }>; 
                 </CardBody>
               </Card>
             ) : isProvider ? (
-              <Link
-                href={`/jobs/${job.id}/offer`}
-                className="block rounded-xl bg-blue-700 px-6 py-4 text-center text-sm font-bold text-white shadow-lg shadow-blue-700/20 transition hover:-translate-y-0.5 hover:bg-blue-800"
-              >
-                {t('Lämna offert')}
-              </Link>
+              <div className="space-y-2">
+                <Link
+                  href={`/jobs/${job.id}/offer`}
+                  className="block rounded-xl bg-blue-700 px-6 py-4 text-center text-sm font-bold text-white shadow-lg shadow-blue-700/20 transition hover:-translate-y-0.5 hover:bg-blue-800"
+                >
+                  {t('Lämna offert')}
+                </Link>
+                {/* Den som behöver veta mer för att sätta ett pris ska inte
+                    behöva hitta på ett. Frågan öppnar chatten utan offert. */}
+                <Link
+                  href={`/jobs/${job.id}/question`}
+                  className="block rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-center text-sm font-semibold text-slate-800 transition hover:border-slate-300 hover:shadow-sm"
+                >
+                  {t('Ställ en fråga först')}
+                </Link>
+              </div>
             ) : user ? (
               <Card>
                 <CardBody className="text-center text-sm text-slate-600">
-                  {t('Byt till frilansare i din profil för att lämna offert.')}
+                  {t('Byt till frilansare i din profil för att lämna offert eller ställa frågor.')}
                 </CardBody>
               </Card>
             ) : (
-              <Link
-                href={`/login?redirect=/jobs/${job.id}/offer`}
-                className="block rounded-xl bg-blue-700 px-6 py-4 text-center text-sm font-bold text-white transition hover:bg-blue-800"
-              >
-                {t('Logga in för att lämna offert')}
-              </Link>
+              <div className="space-y-2">
+                <Link
+                  href={`/login?redirect=/jobs/${job.id}/offer`}
+                  className="block rounded-xl bg-blue-700 px-6 py-4 text-center text-sm font-bold text-white transition hover:bg-blue-800"
+                >
+                  {t('Logga in för att lämna offert')}
+                </Link>
+                <Link
+                  href={`/login?redirect=/jobs/${job.id}/question`}
+                  className="block rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-center text-sm font-semibold text-slate-800 transition hover:border-slate-300 hover:shadow-sm"
+                >
+                  {t('Logga in för att ställa en fråga')}
+                </Link>
+              </div>
             )}
 
             {/* Förklarar vad som händer efter en offert. Utan det vet varken
-                köpare eller frilansare vad knappen ovanför leder till. */}
+                köpare eller frilansare vad knappen ovanför leder till. Chatten
+                öppnas redan vid en fråga eller offert, inte först vid accept. */}
             {!isOwner && job.status === 'open' && (
               <Card>
                 <CardBody>
@@ -403,15 +522,15 @@ export default async function JobPage(props: { params: Promise<{ id: string }>; 
                   <ol className="mt-3 space-y-2.5 text-xs leading-5 text-slate-600">
                     <li className="flex gap-2.5">
                       <span className="font-black text-blue-700" aria-hidden>1.</span>
-                      {t('Du föreslår pris, tidsestimat och upplägg.')}
+                      {t('Är något oklart kan du ställa en fråga först. Det öppnar en chatt med kunden.')}
                     </li>
                     <li className="flex gap-2.5">
                       <span className="font-black text-blue-700" aria-hidden>2.</span>
-                      {t('Kunden jämför offerterna och accepterar en.')}
+                      {t('Du föreslår pris, tidsestimat och upplägg.')}
                     </li>
                     <li className="flex gap-2.5">
                       <span className="font-black text-blue-700" aria-hidden>3.</span>
-                      {t('En chatt öppnas mellan er för detaljerna.')}
+                      {t('Kunden jämför offerterna, kan chatta med dig och accepterar en.')}
                     </li>
                     <li className="flex gap-2.5">
                       <span className="font-black text-blue-700" aria-hidden>4.</span>

@@ -1,6 +1,8 @@
 export type UserRole = 'customer' | 'provider'
 export type JobStatus = 'open' | 'closed'
-export type OfferStatus = 'pending' | 'accepted' | 'rejected' | 'delivered' | 'completed'
+// 'question' är en fråga före offert: raden saknar pris, tid och beskrivning
+// tills frilansaren lämnar offert på den (migration 040–041).
+export type OfferStatus = 'question' | 'pending' | 'accepted' | 'rejected' | 'delivered' | 'completed'
 export type PriceType = 'fixed' | 'hourly'
 
 export interface User {
@@ -86,10 +88,10 @@ export interface Offer {
   id: string
   job_id: string
   provider_id: string
-  price: number
+  price: number | null
   price_type: PriceType
-  timeline: string
-  description: string
+  timeline: string | null
+  description: string | null
   status: OfferStatus
   provider_read_at: string | null
   customer_read_at: string | null

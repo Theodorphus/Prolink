@@ -1,9 +1,13 @@
 export type UserRole = 'customer' | 'provider'
 export type JobStatus = 'open' | 'closed'
-export type OfferStatus = 'pending' | 'accepted' | 'rejected' | 'delivered' | 'completed'
+// 'question' är en fråga före offert (migration 040–041). Den kan inte byta
+// status genom transition_offer, bara bli en offert genom offer_from_question.
+export type OfferStatus = 'question' | 'pending' | 'accepted' | 'rejected' | 'delivered' | 'completed'
 export type OfferActor = 'customer' | 'provider'
+/** Statusar som transition_offer kan byta till. En fråga blir offert genom offer_from_question. */
+export type TransitionStatus = Exclude<OfferStatus, 'question'>
 
-export const OFFER_STATUSES: OfferStatus[]
+export const OFFER_STATUSES: TransitionStatus[]
 export const WINNING_OFFER_STATUSES: OfferStatus[]
 
 export function canSubmitOffer(input: {

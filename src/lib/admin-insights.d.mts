@@ -3,7 +3,7 @@ export interface AdminInsightsInput {
   authUsers: { id: string; email?: string | null; last_sign_in_at?: string | null; email_confirmed_at?: string | null; app_metadata?: { provider?: string } }[]
   privateProfiles: { user_id: string; email_jobs: boolean; notification_categories: string[] }[]
   jobs: { id: string; customer_id: string; requested_provider_id: string | null; service_id: string | null; title: string; category: string | null; budget: number | null; status: 'open' | 'closed'; archived_at: string | null; created_at: string }[]
-  offers: { id: string; job_id: string; provider_id: string; price: number; price_type: 'fixed' | 'hourly'; status: string; customer_read_at: string | null; created_at: string }[]
+  offers: { id: string; job_id: string; provider_id: string; price: number | null; price_type: 'fixed' | 'hourly'; status: string; customer_read_at: string | null; created_at: string }[]
   messages: { offer_id: string; sender_id: string; created_at: string }[]
   services: { id: string; provider_id: string; title: string; category: string | null; price: number; created_at: string }[]
   reviews: { offer_id: string; reviewer_id: string; reviewee_id: string; rating: number; created_at: string }[]
@@ -72,7 +72,7 @@ export interface AdminAlert {
 
 export interface AdminEvent {
   at: string
-  kind: 'user' | 'job' | 'inquiry' | 'offer' | 'service' | 'review' | 'message'
+  kind: 'user' | 'job' | 'inquiry' | 'offer' | 'question' | 'service' | 'review' | 'message'
   text: string
   href: string | null
   internal: boolean

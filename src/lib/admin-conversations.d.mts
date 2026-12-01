@@ -1,5 +1,5 @@
 export interface ConversationRowsInput {
-  offers: { id: string; job_id: string; provider_id: string; price: number; price_type: 'fixed' | 'hourly'; status: string; created_at: string }[]
+  offers: { id: string; job_id: string; provider_id: string; price: number | null; price_type: 'fixed' | 'hourly'; status: string; created_at: string }[]
   jobs: { id: string; title: string; customer_id: string; requested_provider_id: string | null; service_id: string | null; status: 'open' | 'closed'; archived_at: string | null; created_at: string }[]
   users: { id: string; name: string | null }[]
   messages: { offer_id: string; created_at: string }[]
@@ -17,7 +17,7 @@ export interface ConversationRow {
   serviceId: string | null
   serviceTitle: string | null
   /** null för en förfrågan som inte fått någon offert ännu. */
-  offer: { price: number; priceType: 'fixed' | 'hourly'; status: string; messages: number } | null
+  offer: { price: number | null; priceType: 'fixed' | 'hourly'; status: string; messages: number } | null
   /** En obesvarad förfrågan som stängts eller arkiverats. */
   closed: boolean
   lastAt: string

@@ -43,6 +43,10 @@ const faqs = [
         a: msg('En leverantör skickar en offert med pris (fast eller per timme), tidsplan och beskrivning. Du som kund kan acceptera, avslå eller chatta med leverantören innan du bestämmer dig.'),
       },
       {
+        q: msg('Kan jag ställa en fråga innan jag lämnar offert?'),
+        a: msg('Ja. Välj ”Ställ en fråga först” på uppdraget. Frågan öppnar en chatt med uppdragsgivaren, och när du vet tillräckligt lämnar du offert i samma konversation. Det kostar ingenting och binder dig inte till något.'),
+      },
+      {
         q: msg('Kan jag ta tillbaka en offert?'),
         a: msg('En leverantör kan inte ta tillbaka en skickad offert, men parterna kan alltid komma överens via chatten. Kunden kan avslå offerten när som helst innan den accepteras.'),
       },

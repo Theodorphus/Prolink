@@ -126,3 +126,17 @@ test('senaste aktiviteten listar nyast först och räknar bara externa senaste v
   assert.equal(recent.offers7d, 0)
   assert.equal(recent.conversations.length, 1)
 })
+
+test('en fråga före offert är en konversation men räknas inte som offert', () => {
+  const input = fixture()
+  input.offers.push({ id: 'q1', job_id: 'real', provider_id: 'early', price: null, price_type: 'fixed', status: 'question', customer_read_at: null, created_at: daysAgo(2) })
+  input.messages.push({ offer_id: 'q1', sender_id: 'early', created_at: daysAgo(2) })
+  const insights = buildAdminInsights(input, now)
+  assert.equal(insights.kpis.realOffersOnExternalJobs, 0)
+  assert.equal(insights.externalJobs.find(job => job.id === 'real').offers.length, 0)
+  assert.deepEqual(insights.recent.offers.map(offer => offer.id), ['o1'])
+  assert.equal(insights.people.find(person => person.id === 'early').offers, 1)
+  const question = insights.events.find(event => event.kind === 'question')
+  assert.equal(question.href, '/admin/konversation/q1')
+  assert.ok(insights.recent.conversations.some(row => row.href === '/admin/konversation/q1' && /Riktig förfrågan/.test(row.text)))
+})

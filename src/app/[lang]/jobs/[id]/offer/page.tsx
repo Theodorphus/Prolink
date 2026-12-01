@@ -1,6 +1,7 @@
 import { notFound, redirect } from 'next/navigation'
 import { createClient, getUser } from '@/lib/supabase/server'
 import CreateOfferForm from '@/components/offers/CreateOfferForm'
+import Link from '@/components/i18n/Link'
 import { Card, CardBody } from '@/components/ui/Card'
 import { formatCurrency } from '@/lib/utils'
 import { getLocale, getT } from '@/i18n/server'
@@ -40,14 +41,16 @@ export default async function CreateOfferPage(props: { params: Promise<{ id: str
   // loggar ett fel när ingen rad finns — vilket är det normala fallet här.
   const { data: existing } = await supabase
     .from('offers')
-    .select('id')
+    .select('id, status')
     .eq('job_id', params.id)
     .eq('provider_id', user.id)
     .maybeSingle()
 
   const shown = await translateListing('job', job, locale)
 
-  if (existing) redirect(localePath(locale, `/offers/${existing.id}?already=1`))
+  // En fråga är ingen offert ännu. Offerten läggs på samma rad, så att chatten följer med.
+  const asked = existing?.status === 'question'
+  if (existing && !asked) redirect(localePath(locale, `/offers/${existing.id}?already=1`))
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-12">
@@ -63,6 +66,13 @@ export default async function CreateOfferPage(props: { params: Promise<{ id: str
           )}
         </CardBody>
       </Card>
+
+      {asked && existing && (
+        <p className="mb-6 rounded-xl border border-blue-100 bg-white px-4 py-3 text-sm text-slate-700">
+          {t('Offerten hamnar i samma konversation som din fråga.')}{' '}
+          <Link href={`/messages/${existing.id}`} className="font-semibold text-blue-700 hover:underline">{t('Visa konversationen')}</Link>
+        </p>
+      )}
 
       <CreateOfferForm jobId={job.id} />
     </div>
