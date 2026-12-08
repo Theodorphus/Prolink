@@ -63,9 +63,9 @@ export async function loadAdminInsights() {
     selectAll((from, to) => admin.from('messages').select('offer_id, sender_id, created_at').order('created_at').range(from, to)),
     selectAll((from, to) => admin.from('services').select('id, provider_id, title, category, price, created_at').order('created_at').range(from, to)),
     selectAll((from, to) => admin.from('reviews').select('offer_id, reviewer_id, reviewee_id, rating, created_at').order('created_at').range(from, to)),
-    selectAll((from, to) => admin.from('notification_outbox').select('kind, path, sent_at, attempts, created_at').order('created_at').range(from, to)),
+    selectAll((from, to) => admin.from('notification_outbox').select('kind, path, sent_at, attempts, available_at, created_at').order('created_at').range(from, to)),
     selectAll((from, to) => admin.from('premium_subscriptions').select('user_id, stripe_customer_id, status, current_period_end, cancel_at_period_end, updated_at').order('user_id').range(from, to)),
-    selectAll((from, to) => admin.from('job_notification_reviews').select('job_id, status, created_at, reviewed_at').order('job_id').range(from, to)),
+    selectAll((from, to) => admin.from('job_notification_reviews').select('job_id, status, reviewed_at').order('job_id').range(from, to)),
   ])
 
   return buildAdminInsights({

@@ -157,21 +157,17 @@ Accounts in `ADMIN_EMAILS` or `INTERNAL_EMAILS`, and accounts Supabase Auth cann
 The Premium section lists every account that opened Premium checkout, with the status
 the Stripe webhook last wrote and a link to the customer in Stripe.
 
-### Approving assignment emails (migration 042)
+### Sending assignment emails early or stopping them (migration 042)
 
-A public assignment is visible on `/jobs` as soon as it is published, but the email to
-providers is queued only after an admin approves it under **Godkänn uppdrag** at the
-top of `/admin`. Admins get an email (`kind = 'admin_job_review'`) for each assignment
-waiting. Assignments from accounts in `ADMIN_EMAILS` or `INTERNAL_EMAILS` are approved
-automatically by `POST /api/jobs`. Requests to one provider are still emailed at once.
-Stopping the email does not hide the assignment, and a stopped assignment can still be
-sent later. Recipients are chosen when the email is released.
-
-Migration 042 also turns off the one-day delay for free accounts from migration 033,
-so approved assignments reach premium and free providers at the same time. Mail that
-was waiting on that delay when the migration runs is removed from the queue and its
-assignment is put up for approval. The migration explains how to turn the delay back
-on; the Premium texts that promised it must then be restored as well.
+Premium providers are emailed about a new public assignment at once and everyone else
+a day later (migration 033). While that day runs, **Nya uppdrag** at the top of `/admin`
+lists the assignment: the admin can send the email to everyone now, or stop it if the
+assignment looks fraudulent. With no decision the email goes out when the day is over.
+Admins get an email (`kind = 'admin_job_review'`) for each new assignment from a real
+customer; accounts in `ADMIN_EMAILS` or `INTERNAL_EMAILS` do not trigger one. Stopping
+removes every unsent email for the assignment, including premium ones the queue has not
+sent yet, but does not hide the assignment, and a stopped email can still be sent later.
+Requests to one provider are emailed at once and are not affected.
 
 ### Launch and operations
 

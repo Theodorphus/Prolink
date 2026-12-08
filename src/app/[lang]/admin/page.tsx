@@ -41,12 +41,17 @@ function JobReview({ job, stopped }: { job: AdminJobReview; stopped?: boolean })
         {job.customerEmail ? ` (${job.customerEmail})` : ''} · {when(job.createdAt)}
         {job.budget ? ` · budget ${formatCurrency(job.budget)}` : ''}
       </p>
+      <p className="mt-2 text-slate-600">
+        {stopped
+          ? `Du stoppade mejlet. ${job.notifiedDelivered} frilansare hann få det.`
+          : `${job.notifiedDelivered} frilansare har fått mejlet. ${job.recipients} utan Premium får det ${when(job.waitingUntil)}.`}
+      </p>
       <form action={reviewJobNotifications} className="mt-4 flex flex-wrap items-center gap-2">
         <input type="hidden" name="job_id" value={job.id} />
         <button name="decision" value="approve" className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">
-          {stopped ? 'Skicka ändå' : 'Godkänn och mejla'} till {job.recipients} frilansare
+          {stopped ? 'Skicka ändå' : 'Skicka nu'} till {job.recipients} frilansare
         </button>
-        {!stopped && <button name="decision" value="reject" className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50">Skicka inget mejl</button>}
+        {!stopped && <button name="decision" value="reject" className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50">Stoppa mejlet</button>}
       </form>
     </li>
   )
@@ -70,7 +75,7 @@ export default async function AdminPage() {
   const providers = data.people.filter(person => person.role === 'provider')
   const { pendingJobReviews, stoppedJobReviews } = data
   const nav = pendingJobReviews.length || stoppedJobReviews.length
-    ? [['godkann', pendingJobReviews.length ? `Godkänn uppdrag (${pendingJobReviews.length})` : 'Stoppade uppdrag'] as const, ...NAV]
+    ? [['godkann', pendingJobReviews.length ? `Nya uppdrag (${pendingJobReviews.length})` : 'Stoppade uppdrag'] as const, ...NAV]
     : NAV
 
   return (
@@ -99,10 +104,10 @@ export default async function AdminPage() {
 
       <div className="mt-12 space-y-12">
         {(pendingJobReviews.length > 0 || stoppedJobReviews.length > 0) && (
-          <Section id="godkann" title="Godkänn uppdrag" description="Publika uppdrag syns på Prolink direkt, men frilansarna får mejl om dem först när du godkänt dem. Läs uppdraget och stoppa mejlet om det ser ut som bluff. Uppdraget ligger kvar på sajten även om mejlet stoppas. Dina egna konton godkänns automatiskt, och förfrågningar till en viss frilansare går alltid direkt.">
+          <Section id="godkann" title="Nya uppdrag" description="Frilansare med Premium får mejl om ett nytt uppdrag direkt, och övriga ett dygn senare. Under tiden kan du skicka mejlet till alla direkt, eller stoppa det om uppdraget ser ut som bluff. Gör du ingenting går mejlet ut när dygnet är slut. Uppdraget ligger kvar på sajten även om mejlet stoppas, och förfrågningar till en viss frilansare påverkas inte.">
             {pendingJobReviews.length > 0
               ? <ul className="space-y-3">{pendingJobReviews.map(job => <JobReview key={job.id} job={job} />)}</ul>
-              : <p className="surface p-5 text-sm text-slate-600">Inga uppdrag väntar på godkännande.</p>}
+              : <p className="surface p-5 text-sm text-slate-600">Inga uppdragsmejl väntar just nu.</p>}
             {stoppedJobReviews.length > 0 && (
               <details className="mt-4">
                 <summary className="cursor-pointer text-sm font-semibold text-slate-600 hover:text-slate-900">Stoppade uppdrag som fortfarande är öppna ({stoppedJobReviews.length})</summary>

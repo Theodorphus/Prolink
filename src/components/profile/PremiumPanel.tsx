@@ -37,6 +37,7 @@ export default async function PremiumPanel({ status, justSubscribed }: { status:
           <ul className="muted mt-3 list-disc space-y-1 pl-5 text-sm">
             <li>{t('Fler av dina tjänster syns i listan')}</li>
             <li>{t('Högre placering i tjänstelistan')}</li>
+            <li>{t('Mejl om nya uppdrag en dag före övriga')}</li>
           </ul>
           <div className="mt-4">
             <PremiumButton endpoint="/api/premium/portal" label={t('Hantera prenumeration')} className={link} />
@@ -55,6 +56,7 @@ export default async function PremiumPanel({ status, justSubscribed }: { status:
           <ul className="muted mt-3 list-disc space-y-1 pl-5 text-sm">
             <li>{t('Fler av dina tjänster syns i listan')}</li>
             <li>{t('Högre placering i tjänstelistan')}</li>
+            <li>{t('Mejl om nya uppdrag en dag före övriga')}</li>
           </ul>
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1">
             <PremiumButton endpoint="/api/premium/checkout" label={t('Uppgradera till Premium')} className="rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800" />

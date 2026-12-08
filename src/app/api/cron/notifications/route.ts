@@ -42,8 +42,8 @@ export async function GET(request: NextRequest) {
         const { data: preferences, error: preferencesError } = await admin.from('user_private_profiles').select('email_jobs, email_messages, locale').eq('user_id', item.recipient_id).maybeSingle()
         if (preferencesError) throw preferencesError
         let disabled = (item.kind === 'job' && preferences?.email_jobs === false) || (item.kind === 'message' && preferences?.email_messages === false)
-        // Uppdragsmejl köas först när admin godkänt uppdraget, och kan då ha
-        // legat ett tag. Är uppdraget stängt vore ett mejl om det bara irriterande.
+        // Uppdragsmejl till gratiskonton väntar ett dygn. Då kan uppdraget redan
+        // vara stängt, och ett mejl om det vore bara irriterande.
         if (!disabled && item.kind === 'job') {
           const { data: job, error: jobError } = await admin.from('jobs').select('status, archived_at').eq('id', String(item.path).split('/').pop()!).maybeSingle()
           if (jobError) throw jobError

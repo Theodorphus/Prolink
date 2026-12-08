@@ -174,33 +174,31 @@ test('utan premiumrader blir listan tom', () => {
   assert.deepEqual(premium, { rows: [], members: 0, cancelling: 0, failed: 0, started: 0 })
 })
 
-test('uppdrag som väntar på godkännande räknar mottagarna som databasen gör', () => {
+test('nya uppdrag listas medan mejlet till gratiskonton väntar, och stoppade kan skickas ändå', () => {
   const input = fixture()
   input.privateProfiles = [
     { user_id: 'late', email_jobs: false, notification_categories: [] },
-    { user_id: 'early', email_jobs: true, notification_categories: ['design'] },
+    { user_id: 'early', email_jobs: true, notification_categories: ['design', 'juridik'] },
   ]
-  input.jobs.push(
-    { id: 'wait', customer_id: 'buyer', requested_provider_id: null, service_id: null, title: 'Väntar', category: 'design', budget: null, status: 'open', archived_at: null, created_at: daysAgo(1) },
-    { id: 'gone', customer_id: 'buyer', requested_provider_id: null, service_id: null, title: 'Stängt', category: 'design', budget: null, status: 'closed', archived_at: null, created_at: daysAgo(2) },
-    { id: 'stop', customer_id: 'buyer', requested_provider_id: null, service_id: null, title: 'Bluff', category: 'juridik', budget: null, status: 'open', archived_at: null, created_at: daysAgo(3) },
-    { id: 'sent', customer_id: 'buyer', requested_provider_id: null, service_id: null, title: 'Skickat', category: 'design', budget: null, status: 'open', archived_at: null, created_at: daysAgo(10) },
+  const job = (id, title, extra = {}) => ({ id, customer_id: 'buyer', requested_provider_id: null, service_id: null, title, category: 'design', budget: null, status: 'open', archived_at: null, created_at: daysAgo(1), ...extra })
+  input.jobs.push(job('wait', 'Väntar'), job('gone', 'Stängt', { status: 'closed' }), job('stop', 'Bluff', { category: 'juridik' }), job('early-sent', 'Skickat i förtid'))
+  const later = hours => new Date(now + hours * 3_600_000).toISOString()
+  input.outbox.push(
+    { kind: 'job', path: '/jobs/wait', sent_at: daysAgo(1), attempts: 1, available_at: daysAgo(1), created_at: daysAgo(1) },
+    { kind: 'job', path: '/jobs/wait', sent_at: null, attempts: 0, available_at: later(5), created_at: daysAgo(1) },
+    { kind: 'job', path: '/jobs/wait', sent_at: null, attempts: 0, available_at: later(3), created_at: daysAgo(1) },
+    { kind: 'job', path: '/jobs/gone', sent_at: null, attempts: 0, available_at: later(3), created_at: daysAgo(1) },
+    { kind: 'job', path: '/jobs/early-sent', sent_at: daysAgo(1), attempts: 1, available_at: daysAgo(1), created_at: daysAgo(1) },
   )
   input.jobReviews = [
-    { job_id: 'wait', status: 'pending', created_at: daysAgo(1), reviewed_at: null },
-    { job_id: 'gone', status: 'pending', created_at: daysAgo(2), reviewed_at: null },
-    { job_id: 'stop', status: 'rejected', created_at: daysAgo(3), reviewed_at: daysAgo(2) },
-    { job_id: 'sent', status: 'approved', created_at: daysAgo(10), reviewed_at: daysAgo(1) },
+    { job_id: 'stop', status: 'rejected', reviewed_at: daysAgo(1) },
+    { job_id: 'early-sent', status: 'approved', reviewed_at: daysAgo(1) },
   ]
   const insights = buildAdminInsights(input, now)
-  // early bevakar design, late har stängt av uppdragsmejl.
-  assert.deepEqual(insights.pendingJobReviews.map(job => [job.id, job.recipients]), [['wait', 1]])
-  assert.deepEqual(insights.stoppedJobReviews.map(job => [job.id, job.recipients]), [['stop', 0]])
-  assert.match(insights.alerts.map(alert => alert.text).join('\n'), /1 uppdrag väntar på ditt godkännande/)
-  const sent = insights.externalJobs.find(job => job.id === 'sent')
-  assert.equal(sent.notificationReview, 'approved')
-  // late registrerade sig för tre dagar sedan, före godkännandet, och räknas inte som missad.
-  assert.equal(sent.providersJoinedAfter, 0)
-  assert.equal(insights.externalJobs.find(job => job.id === 'wait').providersJoinedAfter, 0)
-  assert.equal(insights.externalJobs.find(job => job.id === 'real').notificationReview, null)
+  assert.deepEqual(insights.pendingJobReviews.map(row => [row.id, row.recipients, row.notifiedDelivered, row.waitingUntil]), [['wait', 2, 1, later(3)]])
+  // early bevakar juridik, late har stängt av uppdragsmejl.
+  assert.deepEqual(insights.stoppedJobReviews.map(row => [row.id, row.recipients]), [['stop', 1]])
+  assert.match(insights.alerts.map(alert => alert.text).join('\n'), /1 nytt uppdrag har mejl som väntar/)
+  assert.equal(insights.externalJobs.find(row => row.id === 'early-sent').notificationReview, 'approved')
+  assert.equal(insights.externalJobs.find(row => row.id === 'real').notificationReview, null)
 })
