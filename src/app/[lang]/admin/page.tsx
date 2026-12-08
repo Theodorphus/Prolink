@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
 import Link from '@/components/i18n/Link'
 import { loadAdminInsights, loadTrustReview, requireAdmin } from '@/lib/admin'
-import { reviewCompanyVerification } from './actions'
+import type { AdminJobReview, AdminPremium, AdminPremiumState } from '@/lib/admin-insights.mjs'
+import { premiumConfigured, stripeCustomerUrl, stripeTestMode } from '@/lib/stripe'
+import { reviewCompanyVerification, reviewJobNotifications } from './actions'
 import { formatOrgNumber } from '@/lib/trust.mjs'
 import { getCategoryLabel } from '@/lib/categories'
 import { formatCurrency } from '@/lib/utils'
@@ -16,9 +18,54 @@ const EVENT_LABEL = {
 
 const NAV = [
   ['senaste', 'Senaste aktivitet'], ['att-gora', 'Att uppmärksamma'], ['verifiering', 'Verifiering'], ['dina-uppdrag', 'Dina uppdrag'], ['kunders-uppdrag', 'Kunders uppdrag'],
-  ['tratt', 'Tratt'], ['anvandare', 'Användare'], ['kategorier', 'Kategorier'], ['veckor', 'Veckor'],
+  ['tratt', 'Tratt'], ['anvandare', 'Användare'], ['premium', 'Premium'], ['kategorier', 'Kategorier'], ['veckor', 'Veckor'],
   ['tjanster', 'Tjänster'], ['handelser', 'Händelser'], ['mejl', 'Mejlnotiser'],
 ] as const
+
+const PREMIUM_STATE: Record<AdminPremiumState, { label: string; variant: 'success' | 'warning' | 'danger' | 'default' }> = {
+  active: { label: 'Aktiv', variant: 'success' },
+  cancelling: { label: 'Uppsagd', variant: 'warning' },
+  failed: { label: 'Betalning misslyckades', variant: 'danger' },
+  expired: { label: 'Utgången', variant: 'default' },
+  started: { label: 'Inte betald', variant: 'default' },
+  ended: { label: 'Avslutad', variant: 'default' },
+}
+
+function JobReview({ job, stopped }: { job: AdminJobReview; stopped?: boolean }) {
+  return (
+    <li className="surface p-5 text-sm">
+      <Link href={job.href} className="font-bold text-slate-900 hover:text-accent-strong">{job.title}</Link>
+      {job.customerInternal && <Badge className="ml-2">Intern</Badge>}
+      <p className="mt-1 text-xs text-slate-500">
+        {getCategoryLabel(job.category)} · <Link href={`/profile/${job.customerId}`} className="hover:text-accent-strong">{job.customerName}</Link>
+        {job.customerEmail ? ` (${job.customerEmail})` : ''} · {when(job.createdAt)}
+        {job.budget ? ` · budget ${formatCurrency(job.budget)}` : ''}
+      </p>
+      <p className="mt-2 text-slate-600">
+        {stopped
+          ? `Du stoppade mejlet. ${job.notifiedDelivered} frilansare hann få det.`
+          : `${job.notifiedDelivered} frilansare har fått mejlet. ${job.recipients} utan Premium får det ${when(job.waitingUntil)}.`}
+      </p>
+      <form action={reviewJobNotifications} className="mt-4 flex flex-wrap items-center gap-2">
+        <input type="hidden" name="job_id" value={job.id} />
+        <button name="decision" value="approve" className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">
+          {stopped ? 'Skicka ändå' : 'Skicka nu'} till {job.recipients} frilansare
+        </button>
+        {!stopped && <button name="decision" value="reject" className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50">Stoppa mejlet</button>}
+      </form>
+    </li>
+  )
+}
+
+function premiumPeriod(row: AdminPremium) {
+  switch (row.state) {
+    case 'active': return `Förnyas ${when(row.currentPeriodEnd)}`
+    case 'cancelling': return `Gäller till ${when(row.currentPeriodEnd)}`
+    case 'started': return `Öppnade betalningen ${when(row.updatedAt)}`
+    case 'expired': return `Perioden slutade ${when(row.currentPeriodEnd)} utan besked från Stripe`
+    default: return row.currentPeriodEnd ? `Perioden slutade ${when(row.currentPeriodEnd)}` : '–'
+  }
+}
 
 export default async function AdminPage() {
   await requireAdmin()
@@ -26,6 +73,10 @@ export default async function AdminPage() {
   const pendingVerifications = trust.verifications.filter(row => row.status === 'pending')
   const { kpis, recent } = data
   const providers = data.people.filter(person => person.role === 'provider')
+  const { pendingJobReviews, stoppedJobReviews } = data
+  const nav = pendingJobReviews.length || stoppedJobReviews.length
+    ? [['godkann', pendingJobReviews.length ? `Nya uppdrag (${pendingJobReviews.length})` : 'Stoppade uppdrag'] as const, ...NAV]
+    : NAV
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:py-12">
@@ -37,7 +88,7 @@ export default async function AdminPage() {
       </p>
 
       <nav aria-label="Sektioner" className="mt-6 flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
-        {NAV.map(([id, label]) => (
+        {nav.map(([id, label]) => (
           <a key={id} href={`#${id}`} className="whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-slate-300 hover:text-slate-900">{label}</a>
         ))}
       </nav>
@@ -52,6 +103,20 @@ export default async function AdminPage() {
       </div>
 
       <div className="mt-12 space-y-12">
+        {(pendingJobReviews.length > 0 || stoppedJobReviews.length > 0) && (
+          <Section id="godkann" title="Nya uppdrag" description="Frilansare med Premium får mejl om ett nytt uppdrag direkt, och övriga ett dygn senare. Under tiden kan du skicka mejlet till alla direkt, eller stoppa det om uppdraget ser ut som bluff. Gör du ingenting går mejlet ut när dygnet är slut. Uppdraget ligger kvar på sajten även om mejlet stoppas, och förfrågningar till en viss frilansare påverkas inte.">
+            {pendingJobReviews.length > 0
+              ? <ul className="space-y-3">{pendingJobReviews.map(job => <JobReview key={job.id} job={job} />)}</ul>
+              : <p className="surface p-5 text-sm text-slate-600">Inga uppdragsmejl väntar just nu.</p>}
+            {stoppedJobReviews.length > 0 && (
+              <details className="mt-4">
+                <summary className="cursor-pointer text-sm font-semibold text-slate-600 hover:text-slate-900">Stoppade uppdrag som fortfarande är öppna ({stoppedJobReviews.length})</summary>
+                <ul className="mt-3 space-y-3">{stoppedJobReviews.map(job => <JobReview key={job.id} job={job} stopped />)}</ul>
+              </details>
+            )}
+          </Section>
+        )}
+
         <Section id="senaste" title="Senaste aktivitet" description="Det senaste av varje slag, interna konton märkta. Siffrorna gäller senaste sju dagarna utan interna konton. Klicka på en konversation för att läsa den, eller se alla under Konversationer. Att du läser markerar inget som läst för parterna.">
           <Link href="/admin/konversationer" className="mb-3 inline-block text-sm font-semibold text-blue-700 hover:underline">Alla konversationer →</Link>
           <div className="grid gap-3 lg:grid-cols-3">
@@ -167,6 +232,7 @@ export default async function AdminPage() {
                   <td className={td}>
                     <Link href={`/profile/${person.id}`} className="font-semibold text-slate-900 hover:text-accent-strong">{person.name}</Link>
                     {person.internal && <Badge className="ml-2">Intern</Badge>}
+                    {person.premium && <Badge variant="success" className="ml-2">Premium</Badge>}
                     <div className="text-xs text-slate-500">{person.email ?? '–'} · {person.signInMethod}</div>
                     {person.noLogin
                       ? <div className="text-xs font-semibold text-slate-500">Saknar fungerande inloggning</div>
@@ -183,6 +249,45 @@ export default async function AdminPage() {
               ))}
             </tbody>
           </Table>
+        </Section>
+
+        <Section id="premium" title="Premium" description={premiumConfigured()
+          ? `Status som Stripe-webhooken senast skrev${stripeTestMode() ? '. Stripe körs i testläge, så inga riktiga pengar har dragits' : ''}. Siffrorna räknar bort interna konton, som ändå syns i listan. Öppna kunden i Stripe för att se betalningarna.`
+          : 'Premium är inte påslaget: STRIPE_SECRET_KEY eller STRIPE_PREMIUM_PRICE_ID saknas.'}>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+            <StatTile label="Premium-medlemmar" value={data.premium.members} detail={data.premium.cancelling ? `${data.premium.cancelling} uppsagda, gäller periodens slut` : 'Betalar just nu'} />
+            <StatTile label="Misslyckade betalningar" value={data.premium.failed} detail="Förmånerna är släckta tills betalningen går igenom" emphasis={data.premium.failed ? 'warning' : undefined} />
+            <StatTile label="Påbörjade, inte betalda" value={data.premium.started} detail="Öppnade betalningen men slutförde inte" />
+          </div>
+          {data.premium.rows.length === 0 ? <p className="surface mt-3 p-5 text-sm text-slate-600">Ingen har öppnat betalningen för Premium ännu.</p> : (
+            <div className="mt-3">
+              <Table caption="Premium">
+                <thead><tr>
+                  <th className={th}>Medlem</th><th className={th}>Status</th><th className={th}>Period</th><th className={th}>Senast ändrad</th><th className={th}>Stripe</th>
+                </tr></thead>
+                <tbody>
+                  {data.premium.rows.map(row => (
+                    <tr key={row.userId}>
+                      <td className={td}>
+                        <Link href={`/profile/${row.userId}`} className="font-semibold text-slate-900 hover:text-accent-strong">{row.name}</Link>
+                        {row.internal && <Badge className="ml-2">Intern</Badge>}
+                        <div className="text-xs text-slate-500">{row.email ?? '–'}</div>
+                      </td>
+                      <td className={td}>
+                        <Badge variant={PREMIUM_STATE[row.state].variant}>{PREMIUM_STATE[row.state].label}</Badge>
+                        {row.status !== 'none' && <div className="mt-1 font-mono text-xs text-slate-500">{row.status}</div>}
+                      </td>
+                      <td className={`${td} text-xs`}>{premiumPeriod(row)}</td>
+                      <td className={`${td} whitespace-nowrap`}>{when(row.updatedAt)}</td>
+                      <td className={td}>
+                        <a href={stripeCustomerUrl(row.stripeCustomerId)} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap text-xs font-semibold text-blue-700 hover:underline">Öppna kunden</a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </div>
+          )}
         </Section>
 
         <Section id="kategorier" title="Utbud och efterfrågan per kategori" description="Tjänster och frilansare är utbudet, uppdrag är efterfrågan. Bevakar = frilansare som får mejl om nya uppdrag i kategorin.">

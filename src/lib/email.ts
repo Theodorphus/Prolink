@@ -55,13 +55,13 @@ export async function sendQueuedNotification(item: { id: string; kind: string; t
   const problem = emailConfigurationProblem()
   if (problem) throw new Error(problem)
   const reference = item.kind === 'reference'
-  const admin = item.kind === 'admin_verification'
+  const admin = item.kind === 'admin_verification' || item.kind === 'admin_job_review'
   const welcome = item.kind === 'welcome'
   const verification = item.kind === 'verification_result'
   const premium = item.kind === 'premium'
   const pendingOffers = item.kind === 'reminder_offers'
   const validPath = reference ? /^\/referens\/[A-Za-z0-9_-]{32,}$/
-    : admin ? /^\/admin$/
+    : admin ? /^\/admin(#[a-z-]+)?$/
     : welcome ? /^\/(profile\/[0-9a-f-]+|jobs\/create)$/i
     : verification || premium ? /^\/profile\/[0-9a-f-]+$/i
     : /^\/(jobs|offers|messages)\/[0-9a-f-]+$/i

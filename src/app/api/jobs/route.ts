@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 import { PUBLIC_JOB_FIELDS } from '@/lib/jobs'
 import { InputValidationError, oneOf, uuidValue } from '@/lib/validation'
 import { parseJobContent, type JobContent } from '@/lib/job-input'
+import { notifyAdminsOfJob } from '@/lib/job-review'
 import { msg } from '@/i18n/msg.mjs'
 
 const JOB_STATUSES = ['open', 'closed'] as const
@@ -94,6 +95,9 @@ export async function POST(request: NextRequest) {
   refreshPublicJobSurfaces()
   // Översätts i bakgrunden så att första engelska besökaren slipper vänta.
   after(() => warmTranslation('job', data))
+  // Admin får veta om nya publika uppdrag, för att kunna skicka mejlet till
+  // frilansarna i förtid eller stoppa det.
+  if (!data.requested_provider_id) after(() => notifyAdminsOfJob(data, user))
 
   return NextResponse.json(data, { status: 201 })
 }

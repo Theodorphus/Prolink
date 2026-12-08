@@ -7,8 +7,34 @@ export interface AdminInsightsInput {
   messages: { offer_id: string; sender_id: string; created_at: string }[]
   services: { id: string; provider_id: string; title: string; category: string | null; price: number; created_at: string }[]
   reviews: { offer_id: string; reviewer_id: string; reviewee_id: string; rating: number; created_at: string }[]
-  outbox: { kind: string; path: string; sent_at: string | null; attempts: number; created_at: string }[]
+  outbox: { kind: string; path: string; sent_at: string | null; attempts: number; available_at?: string; created_at: string }[]
+  premiumSubscriptions?: { user_id: string; stripe_customer_id: string; status: string; current_period_end: string | null; cancel_at_period_end: boolean; updated_at: string }[]
+  jobReviews?: { job_id: string; status: JobNotificationReview; reviewed_at: string }[]
   internalEmails: string[]
+}
+
+/** Admins beslut om mejlet till frilansarna om ett publikt uppdrag (migration 042): skickat i förtid eller stoppat. */
+export type JobNotificationReview = 'approved' | 'rejected'
+
+/**
+ * active: betalar och förnyas. cancelling: uppsagd men gäller periodens slut.
+ * failed: betalningen misslyckades (past_due, unpaid), förmånerna är släckta.
+ * expired: Stripe sa aktiv men perioden har passerat utan besked, ger inte Premium.
+ * started: öppnade betalningen men slutförde den aldrig. ended: avslutad.
+ */
+export type AdminPremiumState = 'active' | 'cancelling' | 'failed' | 'expired' | 'started' | 'ended'
+
+export interface AdminPremium {
+  userId: string
+  name: string
+  email: string | null
+  internal: boolean
+  state: AdminPremiumState
+  /** Stripes egen status, som den webhooken senast skrev. */
+  status: string
+  currentPeriodEnd: string | null
+  updatedAt: string
+  stripeCustomerId: string
 }
 
 export interface AdminPerson {
@@ -26,6 +52,7 @@ export interface AdminPerson {
   offers: number
   jobs: number
   jobEmails: boolean | null
+  premium: boolean
   categories: string[]
   missing: string[]
 }
@@ -61,9 +88,16 @@ export interface AdminJob {
   requestedProviderName: string | null
   notifiedQueued: number
   notifiedDelivered: number
+  /** Uppdragsmejl som väntar på dygnsfördröjningen för gratiskonton, och när det första går ut. */
+  notifiedWaiting: number
+  waitingUntil: string | null
+  /** Null om admin inte fattat något beslut om mejlet. */
+  notificationReview: JobNotificationReview | null
   providersJoinedAfter: number
   offers: AdminOffer[]
 }
+
+export type AdminJobReview = AdminJob & { customerInternal: boolean; recipients: number }
 
 export interface AdminAlert {
   level: 'critical' | 'warning' | 'info'
@@ -111,9 +145,15 @@ export interface AdminInsights {
   categories: { category: string | null; services: number; providers: number; subscribers: number; externalJobs: number; internalJobs: number; offers: number }[]
   weekly: { start: string; customers: number; providers: number; jobs: number; services: number; offers: number; messages: number }[]
   notifications: { sent7d: number; pending: number; failed: number; oldestPending: string | null; retrying: number }
+  /** Alla rader, interna märkta. Siffrorna räknar bara riktiga användare. */
+  premium: { rows: AdminPremium[]; members: number; cancelling: number; failed: number; started: number }
   people: AdminPerson[]
   internalJobs: AdminJob[]
   externalJobs: AdminJob[]
+  /** Öppna uppdrag vars mejl till gratiskonton väntar på dygnet, äldst först. recipients är hur många som väntar. */
+  pendingJobReviews: AdminJobReview[]
+  /** Öppna uppdrag där admin stoppat mejlet. De kan skickas ändå. */
+  stoppedJobReviews: AdminJobReview[]
   services: { id: string; title: string; category: string | null; price: number; providerId: string; providerName: string; internal: boolean; createdAt: string; inquiries: number }[]
   events: AdminEvent[]
 }

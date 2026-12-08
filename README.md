@@ -154,6 +154,21 @@ client and never includes message text, offer descriptions, phone numbers or CVs
 Accounts in `ADMIN_EMAILS` or `INTERNAL_EMAILS`, and accounts Supabase Auth cannot load
 (rows inserted directly with SQL), count as internal. No migration is required.
 
+The Premium section lists every account that opened Premium checkout, with the status
+the Stripe webhook last wrote and a link to the customer in Stripe.
+
+### Sending assignment emails early or stopping them (migration 042)
+
+Premium providers are emailed about a new public assignment at once and everyone else
+a day later (migration 033). While that day runs, **Nya uppdrag** at the top of `/admin`
+lists the assignment: the admin can send the email to everyone now, or stop it if the
+assignment looks fraudulent. With no decision the email goes out when the day is over.
+Admins get an email (`kind = 'admin_job_review'`) for each new assignment from a real
+customer; accounts in `ADMIN_EMAILS` or `INTERNAL_EMAILS` do not trigger one. Stopping
+removes every unsent email for the assignment, including premium ones the queue has not
+sent yet, but does not hide the assignment, and a stopped email can still be sent later.
+Requests to one provider are emailed at once and are not affected.
+
 ### Launch and operations
 
 - Configure the environment variables in the hosting dashboard, not only locally.

@@ -351,6 +351,47 @@ test('real PostgreSQL migration replay and marketplace authorization', async t =
     await assert.rejects(as(free, `insert into premium_subscriptions(user_id, stripe_customer_id, status, current_period_end) values ($1,'cus_x','active', now() + interval '1 year')`, [free]), { code: '42501' })
   })
 
+  await t.test('admin can send waiting assignment mail early, or stop it and send it later', async () => {
+    const buyer = 'fa111111-1111-4111-8111-111111111111'
+    const premium = 'fa222222-2222-4222-8222-222222222222'
+    const free = 'fa333333-3333-4333-8333-333333333333'
+    await db.query(`insert into auth.users values ($1, '{"name":"Buyer","role":"customer"}'), ($2, '{"name":"Premium","role":"provider"}'), ($3, '{"name":"Free","role":"provider"}')`, [buyer, premium, free])
+    await db.query(`insert into premium_subscriptions(user_id, stripe_customer_id, status, current_period_end) values ($1, 'cus_review', 'active', now() + interval '10 days')`, [premium])
+    const insertJob = `insert into jobs(customer_id,title,description,category) values ($1,$2,'A sufficiently long description','design') returning id`
+    const review = async (job, approve) => (await db.query('select review_job_notifications($1, $2) as changed', [job, approve])).rows[0].changed
+    const mail = async (job, user) => (await db.query(`select available_at <= now() as due from notification_outbox where dedupe_key=$1`, [`job:${job}:${user}`])).rows[0]
+    const unsent = async job => (await db.query(`select count(*)::int as n from notification_outbox where kind='job' and path=$1 and sent_at is null`, ['/jobs/' + job])).rows[0].n
+
+    const early = (await as(buyer, insertJob, [buyer, 'Send early'])).rows[0].id
+    assert.deepEqual(await mail(early, premium), { due: true })
+    assert.deepEqual(await mail(early, free), { due: false })
+    // Kunden kan varken se besluten eller fatta dem själv.
+    await assert.rejects(as(buyer, 'select * from job_notification_reviews'), { code: '42501' })
+    await assert.rejects(as(buyer, 'select review_job_notifications($1, true)', [early]), { code: '42501' })
+    assert.equal(await review(early, true), true)
+    assert.deepEqual(await mail(early, free), { due: true })
+    // Ett andra klick gör inget, och ett godkänt mejl kan inte stoppas.
+    const queued = await unsent(early)
+    assert.ok(queued >= 2)
+    assert.equal(await review(early, true), false)
+    assert.equal(await review(early, false), false)
+    assert.equal(await unsent(early), queued)
+
+    // Ett stoppat mejl går inte ut, inte ens till Premium om kön inte hunnit
+    // skicka det, men kan skickas till alla direkt om stoppet var fel.
+    const bluff = (await as(buyer, insertJob, [buyer, 'Bluff'])).rows[0].id
+    assert.equal(await review(bluff, false), true)
+    assert.equal(await unsent(bluff), 0)
+    assert.equal(await review(bluff, false), false)
+    assert.equal(await review(bluff, true), true)
+    assert.deepEqual([await mail(bluff, premium), await mail(bluff, free)], [{ due: true }, { due: true }])
+
+    // Förfrågningar till en viss frilansare har inget att granska.
+    const inquiry = (await as(buyer, `insert into jobs(customer_id,requested_provider_id,title,description,category) values ($1,$2,'Direct','A sufficiently long description','design') returning id`, [buyer, free])).rows[0].id
+    assert.equal(await review(inquiry, false), false)
+    assert.deepEqual(await mail(inquiry, free), { due: true })
+  })
+
   await t.test('a boosted request sorts first, boosting is idempotent and only the server can boost', async () => {
     const owner = 'b8888888-8888-4888-8888-888888888888'
     const other = 'b9999999-9999-4999-8999-999999999999'

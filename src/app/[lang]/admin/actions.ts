@@ -9,6 +9,18 @@ import { isLocale } from '@/i18n/config'
 import { createT } from '@/i18n/translate'
 import { messagesFor } from '@/i18n/messages'
 
+// Admin släpper eller stoppar mejlet om ett nytt uppdrag till frilansarna.
+// Ett beslut som redan fattats (till exempel vid dubbelklick) ändras inte.
+export async function reviewJobNotifications(form: FormData) {
+  await requireAdmin()
+  const jobId = form.get('job_id')
+  const decision = form.get('decision')
+  if (!isUuid(jobId) || (decision !== 'approve' && decision !== 'reject')) throw new Error('Ogiltigt beslut.')
+  const { error } = await createAdminClient().rpc('review_job_notifications', { p_job_id: jobId, p_approve: decision === 'approve' })
+  if (error) throw new Error('Beslutet kunde inte sparas.')
+  revalidatePath('/admin')
+}
+
 // Admin godkänner eller avslår en företagsverifiering efter att ha kontrollerat
 // organisationsnumret och F-skatten. Serveractioner går att anropa direkt, så
 // behörigheten kontrolleras här och inte bara på sidan.
