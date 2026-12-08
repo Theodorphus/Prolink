@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import Link from '@/components/i18n/Link'
 import { loadAdminInsights, loadTrustReview, requireAdmin } from '@/lib/admin'
+import type { AdminPremium, AdminPremiumState } from '@/lib/admin-insights.mjs'
+import { premiumConfigured, stripeCustomerUrl, stripeTestMode } from '@/lib/stripe'
 import { reviewCompanyVerification } from './actions'
 import { formatOrgNumber } from '@/lib/trust.mjs'
 import { getCategoryLabel } from '@/lib/categories'
@@ -16,9 +18,28 @@ const EVENT_LABEL = {
 
 const NAV = [
   ['senaste', 'Senaste aktivitet'], ['att-gora', 'Att uppmärksamma'], ['verifiering', 'Verifiering'], ['dina-uppdrag', 'Dina uppdrag'], ['kunders-uppdrag', 'Kunders uppdrag'],
-  ['tratt', 'Tratt'], ['anvandare', 'Användare'], ['kategorier', 'Kategorier'], ['veckor', 'Veckor'],
+  ['tratt', 'Tratt'], ['anvandare', 'Användare'], ['premium', 'Premium'], ['kategorier', 'Kategorier'], ['veckor', 'Veckor'],
   ['tjanster', 'Tjänster'], ['handelser', 'Händelser'], ['mejl', 'Mejlnotiser'],
 ] as const
+
+const PREMIUM_STATE: Record<AdminPremiumState, { label: string; variant: 'success' | 'warning' | 'danger' | 'default' }> = {
+  active: { label: 'Aktiv', variant: 'success' },
+  cancelling: { label: 'Uppsagd', variant: 'warning' },
+  failed: { label: 'Betalning misslyckades', variant: 'danger' },
+  expired: { label: 'Utgången', variant: 'default' },
+  started: { label: 'Inte betald', variant: 'default' },
+  ended: { label: 'Avslutad', variant: 'default' },
+}
+
+function premiumPeriod(row: AdminPremium) {
+  switch (row.state) {
+    case 'active': return `Förnyas ${when(row.currentPeriodEnd)}`
+    case 'cancelling': return `Gäller till ${when(row.currentPeriodEnd)}`
+    case 'started': return `Öppnade betalningen ${when(row.updatedAt)}`
+    case 'expired': return `Perioden slutade ${when(row.currentPeriodEnd)} utan besked från Stripe`
+    default: return row.currentPeriodEnd ? `Perioden slutade ${when(row.currentPeriodEnd)}` : '–'
+  }
+}
 
 export default async function AdminPage() {
   await requireAdmin()
@@ -167,6 +188,7 @@ export default async function AdminPage() {
                   <td className={td}>
                     <Link href={`/profile/${person.id}`} className="font-semibold text-slate-900 hover:text-accent-strong">{person.name}</Link>
                     {person.internal && <Badge className="ml-2">Intern</Badge>}
+                    {person.premium && <Badge variant="success" className="ml-2">Premium</Badge>}
                     <div className="text-xs text-slate-500">{person.email ?? '–'} · {person.signInMethod}</div>
                     {person.noLogin
                       ? <div className="text-xs font-semibold text-slate-500">Saknar fungerande inloggning</div>
@@ -183,6 +205,45 @@ export default async function AdminPage() {
               ))}
             </tbody>
           </Table>
+        </Section>
+
+        <Section id="premium" title="Premium" description={premiumConfigured()
+          ? `Status som Stripe-webhooken senast skrev${stripeTestMode() ? '. Stripe körs i testläge, så inga riktiga pengar har dragits' : ''}. Siffrorna räknar bort interna konton, som ändå syns i listan. Öppna kunden i Stripe för att se betalningarna.`
+          : 'Premium är inte påslaget: STRIPE_SECRET_KEY eller STRIPE_PREMIUM_PRICE_ID saknas.'}>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+            <StatTile label="Premium-medlemmar" value={data.premium.members} detail={data.premium.cancelling ? `${data.premium.cancelling} uppsagda, gäller periodens slut` : 'Betalar just nu'} />
+            <StatTile label="Misslyckade betalningar" value={data.premium.failed} detail="Förmånerna är släckta tills betalningen går igenom" emphasis={data.premium.failed ? 'warning' : undefined} />
+            <StatTile label="Påbörjade, inte betalda" value={data.premium.started} detail="Öppnade betalningen men slutförde inte" />
+          </div>
+          {data.premium.rows.length === 0 ? <p className="surface mt-3 p-5 text-sm text-slate-600">Ingen har öppnat betalningen för Premium ännu.</p> : (
+            <div className="mt-3">
+              <Table caption="Premium">
+                <thead><tr>
+                  <th className={th}>Medlem</th><th className={th}>Status</th><th className={th}>Period</th><th className={th}>Senast ändrad</th><th className={th}>Stripe</th>
+                </tr></thead>
+                <tbody>
+                  {data.premium.rows.map(row => (
+                    <tr key={row.userId}>
+                      <td className={td}>
+                        <Link href={`/profile/${row.userId}`} className="font-semibold text-slate-900 hover:text-accent-strong">{row.name}</Link>
+                        {row.internal && <Badge className="ml-2">Intern</Badge>}
+                        <div className="text-xs text-slate-500">{row.email ?? '–'}</div>
+                      </td>
+                      <td className={td}>
+                        <Badge variant={PREMIUM_STATE[row.state].variant}>{PREMIUM_STATE[row.state].label}</Badge>
+                        {row.status !== 'none' && <div className="mt-1 font-mono text-xs text-slate-500">{row.status}</div>}
+                      </td>
+                      <td className={`${td} text-xs`}>{premiumPeriod(row)}</td>
+                      <td className={`${td} whitespace-nowrap`}>{when(row.updatedAt)}</td>
+                      <td className={td}>
+                        <a href={stripeCustomerUrl(row.stripeCustomerId)} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap text-xs font-semibold text-blue-700 hover:underline">Öppna kunden</a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </div>
+          )}
         </Section>
 
         <Section id="kategorier" title="Utbud och efterfrågan per kategori" description="Tjänster och frilansare är utbudet, uppdrag är efterfrågan. Bevakar = frilansare som får mejl om nya uppdrag i kategorin.">

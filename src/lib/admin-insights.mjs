@@ -28,6 +28,22 @@ function jobHref(job) {
   return job.requested_provider_id ? `/admin/forfragan/${job.id}` : `/jobs/${job.id}`
 }
 
+// Premium enligt samma regel som premium_user_ids i databasen: aktiv eller
+// provperiod, och perioden har inte gått ut. Raden skapas redan när någon
+// öppnar betalningen, så 'none' betyder att betalningen aldrig slutfördes.
+// En aktiv rad vars period passerat har inte fått besked från Stripe om
+// förnyelse eller avslut och ger inte Premium.
+const PREMIUM_ORDER = ['active', 'cancelling', 'failed', 'expired', 'started', 'ended']
+
+function premiumState(row, now) {
+  const paid = row.status === 'active' || row.status === 'trialing'
+  if (paid && row.current_period_end && Date.parse(row.current_period_end) > now) return row.cancel_at_period_end ? 'cancelling' : 'active'
+  if (paid) return 'expired'
+  if (row.status === 'past_due' || row.status === 'unpaid') return 'failed'
+  if (row.status === 'none' || row.status === 'incomplete' || row.status === 'incomplete_expired') return 'started'
+  return 'ended'
+}
+
 function within(date, now, days) {
   const time = Date.parse(date)
   return Number.isFinite(time) && now - time <= days * DAY
@@ -41,7 +57,7 @@ function weekStart(time) {
 }
 
 export function buildAdminInsights(input, now = Date.now()) {
-  const { users, authUsers, privateProfiles, jobs, offers: threads, messages, services, reviews, outbox, internalEmails } = input
+  const { users, authUsers, privateProfiles, jobs, offers: threads, messages, services, reviews, outbox, internalEmails, premiumSubscriptions = [] } = input
   // En fråga före offert är en rad i offers utan pris (migration 041). Den är
   // en konversation men ingen offert, så den hålls utanför offertsiffrorna.
   const offers = threads.filter(offer => offer.status !== 'question')
@@ -75,6 +91,27 @@ export function buildAdminInsights(input, now = Date.now()) {
   }
   const profiles = new Map(privateProfiles.map(profile => [profile.user_id, profile]))
 
+  const premiumRows = premiumSubscriptions.map(row => ({
+    userId: row.user_id,
+    name: nameOf(row.user_id),
+    email: authById.get(row.user_id)?.email ?? null,
+    internal: isInternal(row.user_id),
+    state: premiumState(row, now),
+    status: row.status,
+    currentPeriodEnd: row.current_period_end,
+    updatedAt: row.updated_at,
+    stripeCustomerId: row.stripe_customer_id,
+  })).sort((a, b) => PREMIUM_ORDER.indexOf(a.state) - PREMIUM_ORDER.indexOf(b.state) || b.updatedAt.localeCompare(a.updatedAt))
+  const premiumIds = new Set(premiumRows.filter(row => row.state === 'active' || row.state === 'cancelling').map(row => row.userId))
+  const externalPremium = state => premiumRows.filter(row => !row.internal && row.state === state).length
+  const premium = {
+    rows: premiumRows,
+    members: externalPremium('active') + externalPremium('cancelling'),
+    cancelling: externalPremium('cancelling'),
+    failed: externalPremium('failed'),
+    started: externalPremium('started'),
+  }
+
   const people = users.map(user => {
     const auth = authById.get(user.id)
     const missing = []
@@ -98,6 +135,7 @@ export function buildAdminInsights(input, now = Date.now()) {
       offers: offersByProvider.get(user.id) ?? 0,
       jobs: jobsByCustomer.get(user.id) ?? 0,
       jobEmails: user.role === 'provider' ? (profile?.email_jobs ?? true) : null,
+      premium: premiumIds.has(user.id),
       categories: profile?.notification_categories ?? [],
       missing,
     }
@@ -288,6 +326,7 @@ export function buildAdminInsights(input, now = Date.now()) {
   const alerts = []
   if (notifications.failed > 0) alerts.push({ level: 'critical', text: `${notifications.failed} mejlnotiser har misslyckats åtta gånger och skickas inte längre. Kontrollera Resend och avsändardomänen.` })
   if (notifications.retrying > 0) alerts.push({ level: 'warning', text: `${notifications.retrying} mejlnotiser har misslyckats minst en gång och försöks igen.` })
+  if (premium.failed > 0) alerts.push({ level: 'warning', text: `${premium.failed} ${premium.failed === 1 ? 'Premium-medlem har' : 'Premium-medlemmar har'} en misslyckad betalning och har förlorat förmånerna tills Stripe lyckas dra pengarna. Se Premium nedan.` })
   const unanswered = externalJobs.filter(j => j.status === 'open' && j.offers.length === 0 && !within(j.createdAt, now, 2))
   if (unanswered.length) alerts.push({ level: 'critical', text: `${unanswered.length} uppdrag eller förfrågningar från riktiga kunder har väntat mer än två dygn utan offert.` })
   const unreadOffers = externalJobs.flatMap(j => j.offers).filter(o => o.status === 'pending' && !o.customerRead && !within(o.createdAt, now, 3))
@@ -305,7 +344,7 @@ export function buildAdminInsights(input, now = Date.now()) {
   if (optedOut.length) alerts.push({ level: 'info', text: `${optedOut.length} frilansare har stängt av mejl om nya uppdrag.` })
 
   return {
-    kpis, alerts, recent, funnels, categories, weekly, notifications,
+    kpis, alerts, recent, funnels, categories, weekly, notifications, premium,
     people, internalJobs, externalJobs, services: serviceRows, events,
   }
 }

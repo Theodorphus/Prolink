@@ -140,3 +140,36 @@ test('en fråga före offert är en konversation men räknas inte som offert', (
   assert.equal(question.href, '/admin/konversation/q1')
   assert.ok(insights.recent.conversations.some(row => row.href === '/admin/konversation/q1' && /Riktig förfrågan/.test(row.text)))
 })
+
+test('premium följer samma regel som databasen och räknar bara riktiga användare', () => {
+  const input = fixture()
+  const sub = (user_id, status, current_period_end, extra = {}) => ({ user_id, stripe_customer_id: `cus_${user_id}`, status, current_period_end, cancel_at_period_end: false, updated_at: daysAgo(1), ...extra })
+  input.premiumSubscriptions = [
+    sub('theo', 'active', daysAgo(-20)),
+    sub('early', 'active', daysAgo(-10), { cancel_at_period_end: true }),
+    sub('late', 'none', null, { updated_at: daysAgo(2) }),
+    sub('buyer', 'active', daysAgo(2)),
+  ]
+  const { premium, people, alerts } = buildAdminInsights(input, now)
+  const state = Object.fromEntries(premium.rows.map(row => [row.userId, row.state]))
+  assert.deepEqual(state, { theo: 'active', early: 'cancelling', late: 'started', buyer: 'expired' })
+  assert.deepEqual(premium.rows.map(row => row.userId), ['theo', 'early', 'buyer', 'late'])
+  assert.equal(premium.rows[0].internal, true)
+  assert.equal(premium.members, 1)
+  assert.equal(premium.cancelling, 1)
+  assert.equal(premium.started, 1)
+  assert.equal(people.find(p => p.id === 'early').premium, true)
+  assert.equal(people.find(p => p.id === 'buyer').premium, false)
+  assert.ok(!alerts.some(alert => /Premium/.test(alert.text)))
+
+  input.premiumSubscriptions = [sub('early', 'past_due', daysAgo(1))]
+  const failed = buildAdminInsights(input, now)
+  assert.equal(failed.premium.rows[0].state, 'failed')
+  assert.equal(failed.premium.members, 0)
+  assert.match(failed.alerts.map(alert => alert.text).join('\n'), /1 Premium-medlem har en misslyckad betalning/)
+})
+
+test('utan premiumrader blir listan tom', () => {
+  const { premium } = buildAdminInsights(fixture(), now)
+  assert.deepEqual(premium, { rows: [], members: 0, cancelling: 0, failed: 0, started: 0 })
+})

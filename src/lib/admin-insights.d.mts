@@ -8,7 +8,29 @@ export interface AdminInsightsInput {
   services: { id: string; provider_id: string; title: string; category: string | null; price: number; created_at: string }[]
   reviews: { offer_id: string; reviewer_id: string; reviewee_id: string; rating: number; created_at: string }[]
   outbox: { kind: string; path: string; sent_at: string | null; attempts: number; created_at: string }[]
+  premiumSubscriptions?: { user_id: string; stripe_customer_id: string; status: string; current_period_end: string | null; cancel_at_period_end: boolean; updated_at: string }[]
   internalEmails: string[]
+}
+
+/**
+ * active: betalar och förnyas. cancelling: uppsagd men gäller periodens slut.
+ * failed: betalningen misslyckades (past_due, unpaid), förmånerna är släckta.
+ * expired: Stripe sa aktiv men perioden har passerat utan besked, ger inte Premium.
+ * started: öppnade betalningen men slutförde den aldrig. ended: avslutad.
+ */
+export type AdminPremiumState = 'active' | 'cancelling' | 'failed' | 'expired' | 'started' | 'ended'
+
+export interface AdminPremium {
+  userId: string
+  name: string
+  email: string | null
+  internal: boolean
+  state: AdminPremiumState
+  /** Stripes egen status, som den webhooken senast skrev. */
+  status: string
+  currentPeriodEnd: string | null
+  updatedAt: string
+  stripeCustomerId: string
 }
 
 export interface AdminPerson {
@@ -26,6 +48,7 @@ export interface AdminPerson {
   offers: number
   jobs: number
   jobEmails: boolean | null
+  premium: boolean
   categories: string[]
   missing: string[]
 }
@@ -111,6 +134,8 @@ export interface AdminInsights {
   categories: { category: string | null; services: number; providers: number; subscribers: number; externalJobs: number; internalJobs: number; offers: number }[]
   weekly: { start: string; customers: number; providers: number; jobs: number; services: number; offers: number; messages: number }[]
   notifications: { sent7d: number; pending: number; failed: number; oldestPending: string | null; retrying: number }
+  /** Alla rader, interna märkta. Siffrorna räknar bara riktiga användare. */
+  premium: { rows: AdminPremium[]; members: number; cancelling: number; failed: number; started: number }
   people: AdminPerson[]
   internalJobs: AdminJob[]
   externalJobs: AdminJob[]
