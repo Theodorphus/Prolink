@@ -1,9 +1,9 @@
 import type { Metadata } from 'next'
 import Link from '@/components/i18n/Link'
 import { loadAdminInsights, loadTrustReview, requireAdmin } from '@/lib/admin'
-import type { AdminPremium, AdminPremiumState } from '@/lib/admin-insights.mjs'
+import type { AdminJobReview, AdminPremium, AdminPremiumState } from '@/lib/admin-insights.mjs'
 import { premiumConfigured, stripeCustomerUrl, stripeTestMode } from '@/lib/stripe'
-import { reviewCompanyVerification } from './actions'
+import { reviewCompanyVerification, reviewJobNotifications } from './actions'
 import { formatOrgNumber } from '@/lib/trust.mjs'
 import { getCategoryLabel } from '@/lib/categories'
 import { formatCurrency } from '@/lib/utils'
@@ -31,6 +31,27 @@ const PREMIUM_STATE: Record<AdminPremiumState, { label: string; variant: 'succes
   ended: { label: 'Avslutad', variant: 'default' },
 }
 
+function JobReview({ job, stopped }: { job: AdminJobReview; stopped?: boolean }) {
+  return (
+    <li className="surface p-5 text-sm">
+      <Link href={job.href} className="font-bold text-slate-900 hover:text-accent-strong">{job.title}</Link>
+      {job.customerInternal && <Badge className="ml-2">Intern</Badge>}
+      <p className="mt-1 text-xs text-slate-500">
+        {getCategoryLabel(job.category)} · <Link href={`/profile/${job.customerId}`} className="hover:text-accent-strong">{job.customerName}</Link>
+        {job.customerEmail ? ` (${job.customerEmail})` : ''} · {when(job.createdAt)}
+        {job.budget ? ` · budget ${formatCurrency(job.budget)}` : ''}
+      </p>
+      <form action={reviewJobNotifications} className="mt-4 flex flex-wrap items-center gap-2">
+        <input type="hidden" name="job_id" value={job.id} />
+        <button name="decision" value="approve" className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">
+          {stopped ? 'Skicka ändå' : 'Godkänn och mejla'} till {job.recipients} frilansare
+        </button>
+        {!stopped && <button name="decision" value="reject" className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50">Skicka inget mejl</button>}
+      </form>
+    </li>
+  )
+}
+
 function premiumPeriod(row: AdminPremium) {
   switch (row.state) {
     case 'active': return `Förnyas ${when(row.currentPeriodEnd)}`
@@ -47,6 +68,10 @@ export default async function AdminPage() {
   const pendingVerifications = trust.verifications.filter(row => row.status === 'pending')
   const { kpis, recent } = data
   const providers = data.people.filter(person => person.role === 'provider')
+  const { pendingJobReviews, stoppedJobReviews } = data
+  const nav = pendingJobReviews.length || stoppedJobReviews.length
+    ? [['godkann', pendingJobReviews.length ? `Godkänn uppdrag (${pendingJobReviews.length})` : 'Stoppade uppdrag'] as const, ...NAV]
+    : NAV
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:py-12">
@@ -58,7 +83,7 @@ export default async function AdminPage() {
       </p>
 
       <nav aria-label="Sektioner" className="mt-6 flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
-        {NAV.map(([id, label]) => (
+        {nav.map(([id, label]) => (
           <a key={id} href={`#${id}`} className="whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-slate-300 hover:text-slate-900">{label}</a>
         ))}
       </nav>
@@ -73,6 +98,20 @@ export default async function AdminPage() {
       </div>
 
       <div className="mt-12 space-y-12">
+        {(pendingJobReviews.length > 0 || stoppedJobReviews.length > 0) && (
+          <Section id="godkann" title="Godkänn uppdrag" description="Publika uppdrag syns på Prolink direkt, men frilansarna får mejl om dem först när du godkänt dem. Läs uppdraget och stoppa mejlet om det ser ut som bluff. Uppdraget ligger kvar på sajten även om mejlet stoppas. Dina egna konton godkänns automatiskt, och förfrågningar till en viss frilansare går alltid direkt.">
+            {pendingJobReviews.length > 0
+              ? <ul className="space-y-3">{pendingJobReviews.map(job => <JobReview key={job.id} job={job} />)}</ul>
+              : <p className="surface p-5 text-sm text-slate-600">Inga uppdrag väntar på godkännande.</p>}
+            {stoppedJobReviews.length > 0 && (
+              <details className="mt-4">
+                <summary className="cursor-pointer text-sm font-semibold text-slate-600 hover:text-slate-900">Stoppade uppdrag som fortfarande är öppna ({stoppedJobReviews.length})</summary>
+                <ul className="mt-3 space-y-3">{stoppedJobReviews.map(job => <JobReview key={job.id} job={job} stopped />)}</ul>
+              </details>
+            )}
+          </Section>
+        )}
+
         <Section id="senaste" title="Senaste aktivitet" description="Det senaste av varje slag, interna konton märkta. Siffrorna gäller senaste sju dagarna utan interna konton. Klicka på en konversation för att läsa den, eller se alla under Konversationer. Att du läser markerar inget som läst för parterna.">
           <Link href="/admin/konversationer" className="mb-3 inline-block text-sm font-semibold text-blue-700 hover:underline">Alla konversationer →</Link>
           <div className="grid gap-3 lg:grid-cols-3">

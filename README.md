@@ -154,6 +154,25 @@ client and never includes message text, offer descriptions, phone numbers or CVs
 Accounts in `ADMIN_EMAILS` or `INTERNAL_EMAILS`, and accounts Supabase Auth cannot load
 (rows inserted directly with SQL), count as internal. No migration is required.
 
+The Premium section lists every account that opened Premium checkout, with the status
+the Stripe webhook last wrote and a link to the customer in Stripe.
+
+### Approving assignment emails (migration 042)
+
+A public assignment is visible on `/jobs` as soon as it is published, but the email to
+providers is queued only after an admin approves it under **Godkänn uppdrag** at the
+top of `/admin`. Admins get an email (`kind = 'admin_job_review'`) for each assignment
+waiting. Assignments from accounts in `ADMIN_EMAILS` or `INTERNAL_EMAILS` are approved
+automatically by `POST /api/jobs`. Requests to one provider are still emailed at once.
+Stopping the email does not hide the assignment, and a stopped assignment can still be
+sent later. Recipients are chosen when the email is released.
+
+Migration 042 also turns off the one-day delay for free accounts from migration 033,
+so approved assignments reach premium and free providers at the same time. Mail that
+was waiting on that delay when the migration runs is removed from the queue and its
+assignment is put up for approval. The migration explains how to turn the delay back
+on; the Premium texts that promised it must then be restored as well.
+
 ### Launch and operations
 
 - Configure the environment variables in the hosting dashboard, not only locally.

@@ -14,8 +14,8 @@ export function premiumEmailContent(event: PremiumEvent, periodEnd: string | nul
       return {
         subject: t('Välkommen till Prolink Premium'),
         body: date
-          ? t('Din Premium är aktiv. Du får fler tjänster i listan, högre placering och mejl om nya uppdrag en dag före övriga. Nästa förnyelse är {date}. Du kan avsluta när som helst på din profil.', { date })
-          : t('Din Premium är aktiv. Du får fler tjänster i listan, högre placering och mejl om nya uppdrag en dag före övriga. Du kan avsluta när som helst på din profil.'),
+          ? t('Din Premium är aktiv. Du får fler tjänster i listan och högre placering. Nästa förnyelse är {date}. Du kan avsluta när som helst på din profil.', { date })
+          : t('Din Premium är aktiv. Du får fler tjänster i listan och högre placering. Du kan avsluta när som helst på din profil.'),
       }
     case 'cancel_scheduled':
       return {

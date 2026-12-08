@@ -57,7 +57,7 @@ function weekStart(time) {
 }
 
 export function buildAdminInsights(input, now = Date.now()) {
-  const { users, authUsers, privateProfiles, jobs, offers: threads, messages, services, reviews, outbox, internalEmails, premiumSubscriptions = [] } = input
+  const { users, authUsers, privateProfiles, jobs, offers: threads, messages, services, reviews, outbox, internalEmails, premiumSubscriptions = [], jobReviews = [] } = input
   // En fråga före offert är en rad i offers utan pris (migration 041). Den är
   // en konversation men ingen offert, så den hålls utanför offertsiffrorna.
   const offers = threads.filter(offer => offer.status !== 'question')
@@ -90,6 +90,7 @@ export function buildAdminInsights(input, now = Date.now()) {
     jobNotifications.set(id, entry)
   }
   const profiles = new Map(privateProfiles.map(profile => [profile.user_id, profile]))
+  const reviewsByJob = new Map(jobReviews.map(review => [review.job_id, review]))
 
   const premiumRows = premiumSubscriptions.map(row => ({
     userId: row.user_id,
@@ -149,9 +150,13 @@ export function buildAdminInsights(input, now = Date.now()) {
     const jobOffers = (offersByJob.get(job.id) ?? []).sort((a, b) => a.created_at.localeCompare(b.created_at))
     const notified = jobNotifications.get(job.id) ?? { queued: 0, delivered: 0 }
     // Mejlet om ett publikt uppdrag går bara till frilansare som fanns när det
-    // skapades. De som registrerat sig efteråt har aldrig aviserats.
-    const providersJoinedAfter = job.requested_provider_id ? 0
-      : externalProviders.filter(person => Date.parse(person.createdAt) > Date.parse(job.created_at) && person.id !== job.customer_id).length
+    // köades: när admin godkände det, eller när det publicerades om uppdraget
+    // är äldre än granskningen (migration 042). De som registrerat sig efteråt
+    // har aldrig aviserats.
+    const review = reviewsByJob.get(job.id)
+    const mailedAt = review ? (review.status === 'approved' ? review.reviewed_at : null) : job.created_at
+    const providersJoinedAfter = job.requested_provider_id || !mailedAt ? 0
+      : externalProviders.filter(person => Date.parse(person.createdAt) > Date.parse(mailedAt) && person.id !== job.customer_id).length
     return {
       id: job.id,
       title: job.title,
@@ -169,6 +174,7 @@ export function buildAdminInsights(input, now = Date.now()) {
       requestedProviderName: job.requested_provider_id ? nameOf(job.requested_provider_id) : null,
       notifiedQueued: notified.queued,
       notifiedDelivered: notified.delivered,
+      notificationReview: review?.status ?? null,
       providersJoinedAfter,
       offers: jobOffers.map(offer => ({
         id: offer.id,
@@ -187,6 +193,24 @@ export function buildAdminInsights(input, now = Date.now()) {
   const allJobs = [...jobs].sort((a, b) => b.created_at.localeCompare(a.created_at)).map(describeJob)
   const internalJobs = allJobs.filter(job => isInternal(job.customerId))
   const externalJobs = allJobs.filter(job => !isInternal(job.customerId))
+
+  // Publika uppdrag vars mejl till frilansarna väntar på admins beslut, och de
+  // admin stoppat (som kan skickas ändå), äldst först. Ett uppdrag som hunnit
+  // stängas eller arkiveras behöver inget beslut. Mottagarna räknas som i
+  // review_job_notifications: frilansare som tar emot uppdragsmejl och bevakar
+  // kategorin, eller alla kategorier, utom de som redan fått mejlet.
+  const providers = people.filter(person => person.role === 'provider')
+  const jobsToReview = review => allJobs
+    .filter(job => job.notificationReview === review && job.status === 'open')
+    .map(job => ({
+      ...job,
+      customerInternal: isInternal(job.customerId),
+      recipients: Math.max(0, providers.filter(person => person.id !== job.customerId && person.jobEmails !== false
+        && (person.categories.length === 0 || person.categories.includes(job.category))).length - job.notifiedQueued),
+    }))
+    .reverse()
+  const pendingJobReviews = jobsToReview('pending')
+  const stoppedJobReviews = jobsToReview('rejected')
 
   const realOffers = offers.filter(offer => !isInternal(offer.provider_id))
   const realOffersOnInternalJobs = realOffers.filter(offer => isInternal(jobsById.get(offer.job_id)?.customer_id))
@@ -325,6 +349,7 @@ export function buildAdminInsights(input, now = Date.now()) {
   // Det som kräver uppmärksamhet, i prioritetsordning.
   const alerts = []
   if (notifications.failed > 0) alerts.push({ level: 'critical', text: `${notifications.failed} mejlnotiser har misslyckats åtta gånger och skickas inte längre. Kontrollera Resend och avsändardomänen.` })
+  if (pendingJobReviews.length) alerts.push({ level: 'warning', text: `${pendingJobReviews.length} uppdrag väntar på ditt godkännande innan frilansarna får mejl. Se Godkänn uppdrag högst upp.` })
   if (notifications.retrying > 0) alerts.push({ level: 'warning', text: `${notifications.retrying} mejlnotiser har misslyckats minst en gång och försöks igen.` })
   if (premium.failed > 0) alerts.push({ level: 'warning', text: `${premium.failed} ${premium.failed === 1 ? 'Premium-medlem har' : 'Premium-medlemmar har'} en misslyckad betalning och har förlorat förmånerna tills Stripe lyckas dra pengarna. Se Premium nedan.` })
   const unanswered = externalJobs.filter(j => j.status === 'open' && j.offers.length === 0 && !within(j.createdAt, now, 2))
@@ -345,7 +370,7 @@ export function buildAdminInsights(input, now = Date.now()) {
 
   return {
     kpis, alerts, recent, funnels, categories, weekly, notifications, premium,
-    people, internalJobs, externalJobs, services: serviceRows, events,
+    people, internalJobs, externalJobs, pendingJobReviews, stoppedJobReviews, services: serviceRows, events,
   }
 }
 

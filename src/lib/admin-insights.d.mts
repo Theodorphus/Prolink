@@ -9,8 +9,12 @@ export interface AdminInsightsInput {
   reviews: { offer_id: string; reviewer_id: string; reviewee_id: string; rating: number; created_at: string }[]
   outbox: { kind: string; path: string; sent_at: string | null; attempts: number; created_at: string }[]
   premiumSubscriptions?: { user_id: string; stripe_customer_id: string; status: string; current_period_end: string | null; cancel_at_period_end: boolean; updated_at: string }[]
+  jobReviews?: { job_id: string; status: JobNotificationReview; created_at: string; reviewed_at: string | null }[]
   internalEmails: string[]
 }
+
+/** Admins beslut om mejlet till frilansarna om ett publikt uppdrag (migration 042). */
+export type JobNotificationReview = 'pending' | 'approved' | 'rejected'
 
 /**
  * active: betalar och förnyas. cancelling: uppsagd men gäller periodens slut.
@@ -84,9 +88,13 @@ export interface AdminJob {
   requestedProviderName: string | null
   notifiedQueued: number
   notifiedDelivered: number
+  /** Null för förfrågningar och för uppdrag från innan granskningen fanns. */
+  notificationReview: JobNotificationReview | null
   providersJoinedAfter: number
   offers: AdminOffer[]
 }
+
+export type AdminJobReview = AdminJob & { customerInternal: boolean; recipients: number }
 
 export interface AdminAlert {
   level: 'critical' | 'warning' | 'info'
@@ -139,6 +147,10 @@ export interface AdminInsights {
   people: AdminPerson[]
   internalJobs: AdminJob[]
   externalJobs: AdminJob[]
+  /** Öppna uppdrag vars mejl väntar på godkännande, äldst först. recipients är hur många som får mejlet om det godkänns nu. */
+  pendingJobReviews: AdminJobReview[]
+  /** Öppna uppdrag där admin stoppat mejlet. De kan skickas ändå. */
+  stoppedJobReviews: AdminJobReview[]
   services: { id: string; title: string; category: string | null; price: number; providerId: string; providerName: string; internal: boolean; createdAt: string; inquiries: number }[]
   events: AdminEvent[]
 }

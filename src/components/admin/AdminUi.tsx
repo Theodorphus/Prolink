@@ -190,7 +190,11 @@ export function JobActivity({ jobs, empty }: { jobs: AdminJob[]; empty: string }
           <p className="mt-3 text-sm text-slate-600">
             {job.direct
               ? `Mottagaren ${job.notifiedDelivered > 0 ? 'har fått mejl om förfrågan' : 'har inte fått något mejl ännu'}.`
-              : `${job.notifiedDelivered} frilansare fick mejl när uppdraget publicerades${job.notifiedQueued > job.notifiedDelivered ? ` (${job.notifiedQueued - job.notifiedDelivered} väntar eller misslyckades)` : ''}.`}
+              : job.notificationReview === 'pending'
+                ? <span className="font-semibold text-amber-800">Mejlet till frilansarna väntar på ditt godkännande.</span>
+                : job.notificationReview === 'rejected'
+                  ? 'Du stoppade mejlet till frilansarna.'
+                  : `${job.notifiedDelivered} frilansare har fått mejl om uppdraget${job.notifiedQueued > job.notifiedDelivered ? ` (${job.notifiedQueued - job.notifiedDelivered} väntar eller misslyckades)` : ''}.`}
             {job.providersJoinedAfter > 0 && (
               <span className="text-amber-800"> {job.providersJoinedAfter} frilansare har registrerat sig efteråt och har inte fått något mejl om det.</span>
             )}
