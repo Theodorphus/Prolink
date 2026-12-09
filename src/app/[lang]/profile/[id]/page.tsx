@@ -85,7 +85,7 @@ export default async function ProfilePage(props: { params: Promise<{ id: string 
   const { data: privateProfile, error: privateError } = isOwn
     ? await supabase
         .from('user_private_profiles')
-        .select('phone, email_jobs, email_messages, notification_categories, locale')
+        .select('phone, email_jobs, email_foreign_jobs, email_messages, notification_categories, locale')
         .eq('user_id', params.id)
         .maybeSingle()
     : { data: null, error: null }

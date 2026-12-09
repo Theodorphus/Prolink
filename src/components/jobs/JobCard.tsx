@@ -14,6 +14,8 @@ export interface JobCardJob {
   category: string | null
   location: string | null
   work_type: string | null
+  /** Uppdragsgivaren finns utanför Sverige. Märks på kortet. */
+  customer_abroad?: boolean | null
   created_at: string
   boosted_until?: string | null
   customer?: { name: string } | null
@@ -51,6 +53,10 @@ export default async function JobCard({
     <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">{t('Utvalt')}</span>
   ) : null
 
+  const abroad = job.customer_abroad ? (
+    <span className="rounded-full bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-inset ring-slate-200">{t('Uppdragsgivare utomlands')}</span>
+  ) : null
+
   const budget = job.budget ? formatCurrency(job.budget, locale) : t('Öppen budget')
 
   if (variant === 'row') {
@@ -72,6 +78,7 @@ export default async function JobCard({
 
               <div className="flex flex-wrap items-center gap-2">
                 {featured}
+                {abroad}
                 {job.category && (
                   <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 ring-1 ring-inset ring-blue-100">
                     {getCategoryLabel(job.category, t)}
@@ -130,7 +137,7 @@ export default async function JobCard({
           </span>
         </div>
 
-        {featured && <div className="mt-4">{featured}</div>}
+        {(featured || abroad) && <div className="mt-4 flex flex-wrap gap-2">{featured}{abroad}</div>}
 
         {job.category && (
           <p className="mt-5 text-xs font-bold uppercase tracking-wider text-blue-700">

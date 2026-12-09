@@ -133,5 +133,6 @@
   "Bara öppna uppdrag kan lyftas.": "Only open assignments can be boosted.",
   "En förfrågan till en frilansare kan inte lyftas.": "A request to a freelancer cannot be boosted.",
   "Frågan kunde inte skickas": "The question could not be sent",
-  "Ej behörig att ställa frågor om uppdraget": "Not authorised to ask questions about this job"
+  "Ej behörig att ställa frågor om uppdraget": "Not authorised to ask questions about this job",
+  "Ange om du eller ditt företag finns i Sverige eller utomlands.": "Tell us whether you or your company are based in Sweden or abroad."
 }

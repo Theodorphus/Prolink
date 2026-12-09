@@ -5,10 +5,11 @@ import { useRouter } from 'next/navigation'
 import JobFields from './JobFields'
 import { useLocalePath, useT } from '@/i18n/client'
 import { trackConversion } from '@/lib/consent'
+import { customerAbroadFromForm } from '@/lib/job-input'
 
 // Utkastet sparas i webbläsaren så att en utloggad köpare kan skriva klart,
 // skapa konto (även via bekräftelsemejlet) och komma tillbaka till samma text.
-const FIELDS = ['title', 'category', 'description', 'budget', 'work_type', 'location'] as const
+const FIELDS = ['title', 'category', 'description', 'budget', 'work_type', 'location', 'customer_origin'] as const
 
 function readDraft(key: string): Record<string, string> | null {
   try {
@@ -51,7 +52,9 @@ export default function CreateJobForm({ target, initialCategory, signedIn }: { t
     let filled = false
     for (const name of FIELDS) {
       const field = form.elements.namedItem(name)
-      if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) && draft[name]) {
+      // Radioknapparna för var uppdragsgivaren finns delar namn och är en
+      // RadioNodeList, där value väljer knappen med det värdet.
+      if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement || field instanceof RadioNodeList) && draft[name]) {
         field.value = draft[name]
         filled = true
       }
@@ -85,6 +88,7 @@ export default function CreateJobForm({ target, initialCategory, signedIn }: { t
         budget: form.get('budget'),
         location: form.get('location'),
         work_type: form.get('work_type'),
+        customer_abroad: target ? undefined : customerAbroadFromForm(form.get('customer_origin')),
       }),
     })
     const data = await response.json()
@@ -111,7 +115,7 @@ export default function CreateJobForm({ target, initialCategory, signedIn }: { t
         </div>
       )}
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{error}</div>}
-      <JobFields defaults={{ title: target?.title ? `${t('Förfrågan:')} ${target.title}`.slice(0, 120) : undefined, category: target?.category ?? initialCategory }} />
+      <JobFields askOrigin={!target} defaults={{ title: target?.title ? `${t('Förfrågan:')} ${target.title}`.slice(0, 120) : undefined, category: target?.category ?? initialCategory }} />
       <button type="submit" disabled={loading} className="w-full rounded-xl bg-blue-700 py-4 text-base font-black text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60">{loading ? t('Publicerar…') : target ? t('Skicka förfrågan') : t('Publicera uppdrag')}</button>
       <p className="text-center text-xs font-medium text-slate-500">
         {signedIn

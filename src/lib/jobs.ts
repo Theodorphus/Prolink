@@ -6,7 +6,7 @@
 // rader, så de är borttagna ur urvalet. Kolumnerna finns kvar i databasen tills
 // en städmigrering beslutas.
 export const PUBLIC_JOB_FIELDS =
-  'id, customer_id, title, description, budget, status, created_at, category, location, work_type, boosted_until'
+  'id, customer_id, title, description, budget, status, created_at, category, location, work_type, customer_abroad, boosted_until'
 
 /**
  * Lyfta uppdrag visas överst och märks "Utvalt". Jämförelsen med klockan ligger

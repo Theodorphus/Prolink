@@ -142,6 +142,7 @@ export function buildAdminInsights(input, now = Date.now()) {
       offers: offersByProvider.get(user.id) ?? 0,
       jobs: jobsByCustomer.get(user.id) ?? 0,
       jobEmails: user.role === 'provider' ? (profile?.email_jobs ?? true) : null,
+      foreignJobEmails: user.role === 'provider' ? (profile?.email_foreign_jobs ?? false) : null,
       premium: premiumIds.has(user.id),
       categories: profile?.notification_categories ?? [],
       missing,
@@ -166,6 +167,7 @@ export function buildAdminInsights(input, now = Date.now()) {
       budget: job.budget,
       status: job.archived_at ? 'archived' : job.status,
       direct: Boolean(job.requested_provider_id),
+      abroad: Boolean(job.customer_abroad),
       href: jobHref(job),
       serviceId: job.service_id,
       serviceTitle: (job.service_id && servicesById.get(job.service_id)?.title) || null,
@@ -202,7 +204,8 @@ export function buildAdminInsights(input, now = Date.now()) {
   // admin stoppat (som kan skickas ändå), äldst först. Ett väntande mejl går
   // till dem som redan står i kön. Ett stoppat köas på nytt som i
   // review_job_notifications: frilansare som tar emot uppdragsmejl och bevakar
-  // kategorin, eller alla kategorier, utom de som redan fått mejlet.
+  // kategorin, eller alla kategorier, och för utländska uppdrag valt att få
+  // sådana, utom de som redan fått mejlet.
   const providers = people.filter(person => person.role === 'provider')
   const asReview = job => ({ ...job, customerInternal: isInternal(job.customerId), recipients: job.notifiedWaiting })
   const open = job => !job.direct && job.status === 'open'
@@ -210,7 +213,8 @@ export function buildAdminInsights(input, now = Date.now()) {
   const stoppedJobReviews = allJobs.filter(job => open(job) && job.notificationReview === 'rejected').map(job => ({
     ...asReview(job),
     recipients: Math.max(0, providers.filter(person => person.id !== job.customerId && person.jobEmails !== false
-      && (person.categories.length === 0 || person.categories.includes(job.category))).length - job.notifiedQueued),
+      && (person.categories.length === 0 || person.categories.includes(job.category))
+      && (!job.abroad || person.foreignJobEmails)).length - job.notifiedQueued),
   })).reverse()
 
   const realOffers = offers.filter(offer => !isInternal(offer.provider_id))

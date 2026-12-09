@@ -20,7 +20,7 @@ export default async function EditJobPage(props: { params: Promise<{ id: string 
   const supabase = await createClient()
   const { data: job, error } = await supabase
     .from('jobs')
-    .select('id, customer_id, title, description, category, budget, location, work_type, status, archived_at')
+    .select('id, customer_id, requested_provider_id, title, description, category, budget, location, work_type, customer_abroad, status, archived_at')
     .eq('id', id)
     .maybeSingle()
   if (error) throw new Error('Uppdraget kunde inte hämtas.')
@@ -48,6 +48,7 @@ export default async function EditJobPage(props: { params: Promise<{ id: string 
       ) : null}
       <EditJobForm
         jobId={job.id}
+        askOrigin={!job.requested_provider_id}
         defaults={{
           title: job.title,
           description: job.description,
@@ -55,6 +56,7 @@ export default async function EditJobPage(props: { params: Promise<{ id: string 
           budget: job.budget ? String(job.budget) : undefined,
           location: job.location ?? undefined,
           work_type: job.work_type ?? undefined,
+          customer_origin: job.customer_abroad ? 'abroad' : 'sweden',
         }}
       />
     </div>

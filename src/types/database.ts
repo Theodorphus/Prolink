@@ -22,6 +22,8 @@ export interface User {
 
 export interface UserPrivateProfile {
   email_jobs: boolean
+  /** Mejl även om uppdrag från uppdragsgivare utomlands. Av från början (migration 043). */
+  email_foreign_jobs: boolean
   email_messages: boolean
   notification_categories: string[]
   user_id: string
@@ -48,6 +50,8 @@ export interface Job {
   salary: string | null
   location: string | null
   work_type: string | null
+  /** Uppdragsgivaren finns utanför Sverige, enligt dem själva. Alltid false för förfrågningar. */
+  customer_abroad: boolean
   employer_name: string | null
   employer_email: string | null
   contact_info: string | null
@@ -58,7 +62,7 @@ export interface Job {
 // src/lib/jobs.ts och utelämnar employer_email och contact_info, som aldrig får
 // lämna servern i ett publikt svar. Typa publika jobblistor som PublicJob så
 // fångar kompilatorn försök att läsa de privata fälten.
-export type PublicJob = Pick<Job, 'id' | 'customer_id' | 'title' | 'description' | 'budget' | 'status' | 'created_at' | 'category' | 'location' | 'work_type'>
+export type PublicJob = Pick<Job, 'id' | 'customer_id' | 'title' | 'description' | 'budget' | 'status' | 'created_at' | 'category' | 'location' | 'work_type' | 'customer_abroad'>
 
 export interface Application {
   id: string

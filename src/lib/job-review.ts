@@ -12,7 +12,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
  * (ADMIN_EMAILS och INTERNAL_EMAILS) ger inget mejl. Uppdraget är redan
  * sparat, så fel loggas bara: det syns ändå i adminpanelen.
  */
-export async function notifyAdminsOfJob(job: { id: string; title: string }, user: User) {
+export async function notifyAdminsOfJob(job: { id: string; title: string; customer_abroad?: boolean }, user: User) {
   // E-postadressen måste vara bekräftad, som för adminåtkomst: annars kunde
   // någon registrera en intern adress för att slippa granskas.
   const email = user.email?.toLowerCase()
@@ -29,7 +29,9 @@ export async function notifyAdminsOfJob(job: { id: string; title: string }, user
     recipient_email: to,
     kind: 'admin_job_review',
     subject: 'Nytt uppdrag att granska',
-    body: `${customer?.name || 'En kund'} publicerade ”${job.title}”. Frilansare med Premium har fått mejl om uppdraget, och övriga får det om ett dygn. I adminpanelen kan du skicka det till alla direkt eller stoppa det.`,
+    body: job.customer_abroad
+      ? `${customer?.name || 'En kund'} publicerade ”${job.title}” och anger att de finns utanför Sverige. Mejlet går bara till frilansare som valt att få uppdrag från utlandet: de med Premium har fått det, och övriga får det om ett dygn. I adminpanelen kan du skicka det direkt eller stoppa det.`
+      : `${customer?.name || 'En kund'} publicerade ”${job.title}”. Frilansare med Premium har fått mejl om uppdraget, och övriga får det om ett dygn. I adminpanelen kan du skicka det till alla direkt eller stoppa det.`,
     path: '/admin#godkann',
     dedupe_key: `admin_job_review:${job.id}:${to}`,
   })), { onConflict: 'dedupe_key', ignoreDuplicates: true })

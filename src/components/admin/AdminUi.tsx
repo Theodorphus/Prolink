@@ -173,6 +173,7 @@ export function JobActivity({ jobs, empty }: { jobs: AdminJob[]; empty: string }
               <div className="flex flex-wrap items-center gap-2">
                 <Link href={job.href} className="font-bold text-slate-900 hover:text-accent-strong">{job.title}</Link>
                 {job.direct && <Badge variant="info">Förfrågan till {job.requestedProviderName}</Badge>}
+                {job.abroad && <Badge variant="info">Utomlands</Badge>}
                 {job.status === 'archived' ? <Badge>Arkiverat</Badge> : <StatusBadge status={JOB_STATUS[job.status]} />}
               </div>
               <p className="mt-1 text-xs text-slate-500">

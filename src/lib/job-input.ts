@@ -11,6 +11,11 @@ export interface JobContent {
   budget: number | null
   location: string | null
   work_type: string | null
+  /**
+   * Om uppdragsgivaren finns utanför Sverige (migration 043). Bara publika
+   * uppdrag frågar, så fältet saknas när formuläret inte skickade det.
+   */
+  customer_abroad?: boolean
 }
 
 /**
@@ -27,5 +32,11 @@ export function parseJobContent(body: Record<string, unknown>): JobContent {
     budget: body.budget === undefined || body.budget === null || body.budget === '' ? null : positivePrice(body.budget, msg('Budget')),
     location: optionalText(body.location, msg('Plats'), 120),
     work_type: workType ? oneOf(workType, WORK_TYPES, msg('Arbetsform')) : null,
+    ...(typeof body.customer_abroad === 'boolean' ? { customer_abroad: body.customer_abroad } : {}),
   }
+}
+
+/** Formulärets svar på frågan om var uppdragsgivaren finns, eller null om inget valts. */
+export function customerAbroadFromForm(value: FormDataEntryValue | null): boolean | null {
+  return value === 'abroad' ? true : value === 'sweden' ? false : null
 }

@@ -19,7 +19,7 @@ import {
 import { normalizeWebsite, WORK_MODES } from '@/lib/trust.mjs'
 import { msg } from '@/i18n/msg.mjs'
 
-type EditableProfile = User & Pick<UserPrivateProfile, 'phone'> & { email_jobs?: boolean; email_messages?: boolean; notification_categories?: string[]; locale?: 'sv' | 'en' }
+type EditableProfile = User & Pick<UserPrivateProfile, 'phone'> & { email_jobs?: boolean; email_foreign_jobs?: boolean; email_messages?: boolean; notification_categories?: string[]; locale?: 'sv' | 'en' }
 
 export default function EditProfileForm({ profile }: { profile: EditableProfile }) {
   const router = useRouter()
@@ -81,6 +81,7 @@ export default function EditProfileForm({ profile }: { profile: EditableProfile 
           user_id: profile.id,
           phone: optionalText(form.get('phone'), msg('Telefon'), 50),
           email_jobs: form.get('email_jobs') === 'on',
+          email_foreign_jobs: form.get('email_foreign_jobs') === 'on',
           email_messages: form.get('email_messages') === 'on',
           notification_categories: form.getAll('notification_categories'),
           locale: form.get('locale') === 'en' ? 'en' : 'sv',
@@ -119,6 +120,7 @@ export default function EditProfileForm({ profile }: { profile: EditableProfile 
           <fieldset className="space-y-3 rounded-xl border p-4">
             <legend className="font-semibold">{t('Mejlnotiser')}</legend>
             <label className="flex gap-2"><input type="checkbox" name="email_jobs" defaultChecked={profile.email_jobs ?? true} /> {t('Nya uppdrag')}</label>
+            <label className="flex gap-2 pl-6 text-sm"><input type="checkbox" name="email_foreign_jobs" defaultChecked={profile.email_foreign_jobs ?? false} /> {t('Även uppdrag från uppdragsgivare utomlands')}</label>
             <label className="flex gap-2"><input type="checkbox" name="email_messages" defaultChecked={profile.email_messages ?? true} /> {t('Chattnotiser (högst en per konversation per 15 minuter)')}</label>
             <p className="text-sm text-slate-600">{t('Välj kategorier för uppdragsnotiser. Inget valt betyder alla kategorier.')}</p>
             <div className="grid gap-2 sm:grid-cols-2">{localizedCategories(t).map(c => <label key={c.value} className="flex gap-2 text-sm"><input type="checkbox" name="notification_categories" value={c.value} defaultChecked={profile.notification_categories?.includes(c.value)} />{c.label}</label>)}</div>

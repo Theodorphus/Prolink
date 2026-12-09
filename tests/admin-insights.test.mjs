@@ -202,3 +202,21 @@ test('nya uppdrag listas medan mejlet till gratiskonton väntar, och stoppade ka
   assert.equal(insights.externalJobs.find(row => row.id === 'early-sent').notificationReview, 'approved')
   assert.equal(insights.externalJobs.find(row => row.id === 'real').notificationReview, null)
 })
+
+test('ett stoppat uppdrag från utlandet skickas bara till frilansare som valt sådana', () => {
+  const input = fixture()
+  input.privateProfiles = [
+    { user_id: 'late', email_jobs: true, email_foreign_jobs: true, notification_categories: [] },
+    { user_id: 'early', email_jobs: true, notification_categories: [] },
+  ]
+  const job = (id, extra = {}) => ({ id, customer_id: 'buyer', requested_provider_id: null, service_id: null, title: id, category: 'design', budget: null, status: 'open', archived_at: null, created_at: daysAgo(1), ...extra })
+  input.jobs.push(job('abroad', { customer_abroad: true }), job('home'))
+  input.jobReviews = [
+    { job_id: 'abroad', status: 'rejected', reviewed_at: daysAgo(1) },
+    { job_id: 'home', status: 'rejected', reviewed_at: daysAgo(1) },
+  ]
+  const insights = buildAdminInsights(input, now)
+  const stopped = Object.fromEntries(insights.stoppedJobReviews.map(row => [row.id, [row.abroad, row.recipients]]))
+  assert.deepEqual([stopped.abroad, stopped.home], [[true, 1], [false, 2]])
+  assert.deepEqual(insights.people.filter(p => p.role === 'provider').map(p => [p.id, p.foreignJobEmails]).sort(), [['early', false], ['late', true]])
+})
