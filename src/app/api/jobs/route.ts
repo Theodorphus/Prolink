@@ -70,6 +70,12 @@ export async function POST(request: NextRequest) {
     const { data: provider } = await supabase.from('users').select('id').eq('id', providerId).eq('role', 'provider').maybeSingle()
     if (!provider || providerId === user.id) return NextResponse.json({ error: 'Ogiltig mottagare.' }, { status: 400 })
   }
+  // Ett publikt uppdrag kräver svar på var uppdragsgivaren finns: utländska
+  // mejlas bara till frilansare som valt det. En förfrågan till en viss
+  // frilansare frågar inte och räknas som svensk.
+  if (!providerId && input.customer_abroad === undefined) {
+    return NextResponse.json({ error: 'Ange om du eller ditt företag finns i Sverige eller utomlands.' }, { status: 400 })
+  }
   const { data: existing } = await supabase.from('jobs').select('id').eq('id', requestId).eq('customer_id', user.id).maybeSingle()
   if (existing) return NextResponse.json(existing)
 
@@ -81,6 +87,7 @@ export async function POST(request: NextRequest) {
       requested_provider_id: providerId,
       customer_id: user.id,
       ...input,
+      customer_abroad: providerId ? false : input.customer_abroad,
     })
     .select()
     .single()

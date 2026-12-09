@@ -1,8 +1,8 @@
 export interface AdminInsightsInput {
   users: { id: string; role: 'customer' | 'provider'; name: string; bio: string | null; skills: string[] | null; avatar_url: string | null; created_at: string }[]
   authUsers: { id: string; email?: string | null; last_sign_in_at?: string | null; email_confirmed_at?: string | null; app_metadata?: { provider?: string } }[]
-  privateProfiles: { user_id: string; email_jobs: boolean; notification_categories: string[] }[]
-  jobs: { id: string; customer_id: string; requested_provider_id: string | null; service_id: string | null; title: string; category: string | null; budget: number | null; status: 'open' | 'closed'; archived_at: string | null; created_at: string }[]
+  privateProfiles: { user_id: string; email_jobs: boolean; email_foreign_jobs?: boolean; notification_categories: string[] }[]
+  jobs: { id: string; customer_id: string; requested_provider_id: string | null; service_id: string | null; title: string; category: string | null; budget: number | null; status: 'open' | 'closed'; archived_at: string | null; created_at: string; customer_abroad?: boolean }[]
   offers: { id: string; job_id: string; provider_id: string; price: number | null; price_type: 'fixed' | 'hourly'; status: string; customer_read_at: string | null; created_at: string }[]
   messages: { offer_id: string; sender_id: string; created_at: string }[]
   services: { id: string; provider_id: string; title: string; category: string | null; price: number; created_at: string }[]
@@ -52,6 +52,8 @@ export interface AdminPerson {
   offers: number
   jobs: number
   jobEmails: boolean | null
+  /** Vill ha mejl även om uppdrag från utlandet (migration 043). null för uppdragsgivare. */
+  foreignJobEmails: boolean | null
   premium: boolean
   categories: string[]
   missing: string[]
@@ -77,6 +79,8 @@ export interface AdminJob {
   budget: number | null
   status: 'open' | 'closed' | 'archived'
   direct: boolean
+  /** Uppdragsgivaren anger att den finns utanför Sverige (migration 043). */
+  abroad: boolean
   /** Adminens läsvy för en förfrågan, annars den publika uppdragssidan. */
   href: string
   serviceId: string | null

@@ -169,6 +169,17 @@ removes every unsent email for the assignment, including premium ones the queue 
 sent yet, but does not hide the assignment, and a stopped email can still be sent later.
 Requests to one provider are emailed at once and are not affected.
 
+### Assignments from clients abroad (migration 043)
+
+Customers publishing a public assignment must say whether they are based in Sweden or
+abroad (`jobs.customer_abroad`; requests to one provider never ask and stay `false`).
+Assignments from abroad carry a "Uppdragsgivare utomlands" badge, `/jobs` can be
+filtered to Swedish clients only (`?sweden=1`), and the new-assignment email goes only
+to providers who ticked "Även uppdrag från uppdragsgivare utomlands" in their profile
+(`user_private_profiles.email_foreign_jobs`, off by default). The notification cron
+checks both again before sending, so a change during the free-account delay applies.
+Apply the migration before deploying the code, since the job lists select the new column.
+
 ### Launch and operations
 
 - Configure the environment variables in the hosting dashboard, not only locally.

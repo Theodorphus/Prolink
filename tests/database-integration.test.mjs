@@ -392,6 +392,36 @@ test('real PostgreSQL migration replay and marketplace authorization', async t =
     assert.deepEqual(await mail(inquiry, free), { due: true })
   })
 
+  await t.test('requests from abroad are mailed only to providers who asked for them', async () => {
+    const buyer = 'fb111111-1111-4111-8111-111111111111'
+    const keen = 'fb222222-2222-4222-8222-222222222222'
+    const local = 'fb333333-3333-4333-8333-333333333333'
+    await db.query(`insert into auth.users values ($1, '{"name":"Buyer","role":"customer"}'), ($2, '{"name":"Keen","role":"provider"}'), ($3, '{"name":"Local","role":"provider"}')`, [buyer, keen, local])
+    // Valet är avstängt från början, och frilansaren slår på det själv.
+    assert.equal((await db.query('select email_foreign_jobs from user_private_profiles where user_id=$1', [local])).rows[0].email_foreign_jobs, false)
+    await as(keen, 'update user_private_profiles set email_foreign_jobs=true where user_id=$1', [keen])
+    const queued = async (job, user) => (await db.query('select count(*)::int as n from notification_outbox where dedupe_key=$1', [`job:${job}:${user}`])).rows[0].n
+    const insertJob = `insert into jobs(customer_id,title,description,category,customer_abroad) values ($1,$2,'A sufficiently long description','design',$3) returning id`
+
+    const abroad = (await as(buyer, insertJob, [buyer, 'From abroad', true])).rows[0].id
+    assert.deepEqual([await queued(abroad, keen), await queued(abroad, local)], [1, 0])
+    const sweden = (await as(buyer, insertJob, [buyer, 'From Sweden', false])).rows[0].id
+    assert.deepEqual([await queued(sweden, keen), await queued(sweden, local)], [1, 1])
+
+    // Ett stoppat utländskt mejl som skickas ändå köas efter samma regel.
+    assert.equal((await db.query('select review_job_notifications($1, false) as changed', [abroad])).rows[0].changed, true)
+    assert.equal((await db.query('select review_job_notifications($1, true) as changed', [abroad])).rows[0].changed, true)
+    assert.deepEqual([await queued(abroad, keen), await queued(abroad, local)], [1, 0])
+
+    // Uppgiften ändras som annat innehåll: bara medan uppdraget är öppet, och
+    // uppdraget märks då som redigerat.
+    await as(buyer, 'update jobs set customer_abroad=false where id=$1', [abroad])
+    const edited = (await db.query('select customer_abroad, edited_at from jobs where id=$1', [abroad])).rows[0]
+    assert.deepEqual([edited.customer_abroad, edited.edited_at !== null], [false, true])
+    await as(buyer, `update jobs set status='closed' where id=$1`, [sweden])
+    await assert.rejects(as(buyer, 'update jobs set customer_abroad=true where id=$1', [sweden]), { code: '23514' })
+  })
+
   await t.test('a boosted request sorts first, boosting is idempotent and only the server can boost', async () => {
     const owner = 'b8888888-8888-4888-8888-888888888888'
     const other = 'b9999999-9999-4999-8999-999999999999'

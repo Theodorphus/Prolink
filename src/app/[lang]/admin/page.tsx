@@ -36,6 +36,7 @@ function JobReview({ job, stopped }: { job: AdminJobReview; stopped?: boolean })
     <li className="surface p-5 text-sm">
       <Link href={job.href} className="font-bold text-slate-900 hover:text-accent-strong">{job.title}</Link>
       {job.customerInternal && <Badge className="ml-2">Intern</Badge>}
+      {job.abroad && <Badge variant="info" className="ml-2">Utomlands</Badge>}
       <p className="mt-1 text-xs text-slate-500">
         {getCategoryLabel(job.category)} · <Link href={`/profile/${job.customerId}`} className="hover:text-accent-strong">{job.customerName}</Link>
         {job.customerEmail ? ` (${job.customerEmail})` : ''} · {when(job.createdAt)}

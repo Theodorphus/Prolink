@@ -24,7 +24,7 @@ export async function generateMetadata() {
 }
 
 interface Props {
-  searchParams: Promise<{ page?: string; q?: string; sort?: string; category?: string; worktype?: string }>
+  searchParams: Promise<{ page?: string; q?: string; sort?: string; category?: string; worktype?: string; sweden?: string }>
 }
 
 export default async function JobsPage(props: Props) {
@@ -33,7 +33,7 @@ export default async function JobsPage(props: Props) {
   const t = await getT()
   const page = pageNumber(searchParams.page)
   const supabase = await createClient()
-  const { q, sort = 'newest', category, worktype } = searchParams
+  const { q, sort = 'newest', category, worktype, sweden } = searchParams
 
   let query = supabase
     .from('jobs')
@@ -46,6 +46,7 @@ export default async function JobsPage(props: Props) {
   if (safeQuery) query = query.or(`title.ilike.%${safeQuery}%,description.ilike.%${safeQuery}%`)
   if (category) query = query.eq('category', category)
   if (worktype) query = query.eq('work_type', worktype)
+  if (sweden === '1') query = query.eq('customer_abroad', false)
 
   // Lyfta uppdrag ligger överst i standardsorteringen. Vid "äldst först" är
   // ordningen den besökaren bett om och lyften ändrar den inte.

@@ -5,8 +5,9 @@ import Link from '@/components/i18n/Link'
 import { useRouter } from 'next/navigation'
 import JobFields, { type JobFieldValues } from './JobFields'
 import { useLocalePath, useT } from '@/i18n/client'
+import { customerAbroadFromForm } from '@/lib/job-input'
 
-export default function EditJobForm({ jobId, defaults }: { jobId: string; defaults: JobFieldValues }) {
+export default function EditJobForm({ jobId, defaults, askOrigin }: { jobId: string; defaults: JobFieldValues; askOrigin: boolean }) {
   const router = useRouter()
   const t = useT()
   const localePath = useLocalePath()
@@ -30,6 +31,7 @@ export default function EditJobForm({ jobId, defaults }: { jobId: string; defaul
           budget: form.get('budget'),
           location: form.get('location'),
           work_type: form.get('work_type'),
+          customer_abroad: askOrigin ? customerAbroadFromForm(form.get('customer_origin')) : undefined,
         }),
       })
       if (!response.ok) {
@@ -49,7 +51,7 @@ export default function EditJobForm({ jobId, defaults }: { jobId: string; defaul
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{error}</div>}
-      <JobFields defaults={defaults} />
+      <JobFields defaults={defaults} askOrigin={askOrigin} />
       <div className="flex flex-col-reverse gap-3 sm:flex-row">
         <Link href={`/jobs/${jobId}`} className="rounded-xl border border-slate-200 bg-white px-6 py-4 text-center text-base font-bold text-slate-700 transition hover:border-slate-300">
           {t('Avbryt')}

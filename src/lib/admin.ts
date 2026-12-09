@@ -57,8 +57,8 @@ export async function loadAdminInsights() {
   const [authUsers, users, privateProfiles, jobs, offers, messages, services, reviews, outbox, premiumSubscriptions, jobReviews] = await Promise.all([
     listAuthUsers(admin),
     selectAll((from, to) => admin.from('users').select('id, role, name, bio, skills, avatar_url, created_at').order('created_at').range(from, to)),
-    selectAll((from, to) => admin.from('user_private_profiles').select('user_id, email_jobs, notification_categories').order('user_id').range(from, to)),
-    selectAll((from, to) => admin.from('jobs').select('id, customer_id, requested_provider_id, service_id, title, category, budget, status, archived_at, created_at').order('created_at').range(from, to)),
+    selectAll((from, to) => admin.from('user_private_profiles').select('user_id, email_jobs, email_foreign_jobs, notification_categories').order('user_id').range(from, to)),
+    selectAll((from, to) => admin.from('jobs').select('id, customer_id, requested_provider_id, service_id, title, category, budget, status, archived_at, created_at, customer_abroad').order('created_at').range(from, to)),
     selectAll((from, to) => admin.from('offers').select('id, job_id, provider_id, price, price_type, status, customer_read_at, created_at').order('created_at').range(from, to)),
     selectAll((from, to) => admin.from('messages').select('offer_id, sender_id, created_at').order('created_at').range(from, to)),
     selectAll((from, to) => admin.from('services').select('id, provider_id, title, category, price, created_at').order('created_at').range(from, to)),

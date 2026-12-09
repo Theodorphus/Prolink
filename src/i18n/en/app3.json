@@ -323,5 +323,12 @@
   "Frågan skickas till uppdragsgivaren och öppnar en chatt mellan er. Den kostar ingenting och binder dig inte till något.": "The question is sent to the client and opens a chat between you. It costs nothing and does not commit you to anything.",
   "Vad behöver du veta för att kunna lämna en bra offert? T.ex. omfattning, tidsplan eller vad som redan finns.": "What do you need to know to submit a good quote? For example scope, schedule or what already exists.",
   "Skicka frågan": "Send the question",
-  "Ny fråga om ditt uppdrag": "New question about your job"
+  "Ny fråga om ditt uppdrag": "New question about your job",
+  "Var finns du eller ditt företag?": "Where are you or your company based?",
+  "I Sverige": "In Sweden",
+  "Utanför Sverige": "Outside Sweden",
+  "Uppdrag från utlandet märks i listan och mejlas bara till frilansare som valt att få sådana.": "Jobs from abroad are marked in the list and only emailed to freelancers who have chosen to receive them.",
+  "Uppdragsgivare utomlands": "Client abroad",
+  "Endast uppdragsgivare i Sverige": "Only clients in Sweden",
+  "Även uppdrag från uppdragsgivare utomlands": "Also jobs from clients abroad"
 }

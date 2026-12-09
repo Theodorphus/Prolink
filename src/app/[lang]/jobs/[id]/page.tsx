@@ -62,7 +62,7 @@ export default async function JobPage(props: { params: Promise<{ id: string }>; 
   // Literalen behålls här eftersom .single() förlorar typinferensen med en mall-literal.
   const { data: job, error: detailError } = await supabase
     .from('jobs')
-    .select('id, customer_id, requested_provider_id, title, description, budget, status, archived_at, created_at, edited_at, category, location, work_type, boosted_until, customer:users!jobs_customer_id_fkey(id, name, bio, avatar_url, created_at)')
+    .select('id, customer_id, requested_provider_id, title, description, budget, status, archived_at, created_at, edited_at, category, location, work_type, customer_abroad, boosted_until, customer:users!jobs_customer_id_fkey(id, name, bio, avatar_url, created_at)')
     .eq('id', id)
     .single()
 
@@ -227,6 +227,12 @@ export default async function JobPage(props: { params: Promise<{ id: string }>; 
                   <div>
                     <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">{t('Plats')}</dt>
                     <dd className="mt-1 font-semibold text-slate-800">{job.location}</dd>
+                  </div>
+                )}
+                {job.customer_abroad && (
+                  <div>
+                    <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">{t('Uppdragsgivare')}</dt>
+                    <dd className="mt-1 font-semibold text-slate-800">{t('Utanför Sverige')}</dd>
                   </div>
                 )}
                 <div>

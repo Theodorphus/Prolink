@@ -39,15 +39,17 @@ export async function GET(request: NextRequest) {
       } else {
         const { data, error: userError } = await admin.auth.admin.getUserById(item.recipient_id)
         if (userError || !data.user?.email) throw new Error('Recipient unavailable')
-        const { data: preferences, error: preferencesError } = await admin.from('user_private_profiles').select('email_jobs, email_messages, locale').eq('user_id', item.recipient_id).maybeSingle()
+        const { data: preferences, error: preferencesError } = await admin.from('user_private_profiles').select('email_jobs, email_foreign_jobs, email_messages, locale').eq('user_id', item.recipient_id).maybeSingle()
         if (preferencesError) throw preferencesError
         let disabled = (item.kind === 'job' && preferences?.email_jobs === false) || (item.kind === 'message' && preferences?.email_messages === false)
         // Uppdragsmejl till gratiskonton väntar ett dygn. Då kan uppdraget redan
-        // vara stängt, och ett mejl om det vore bara irriterande.
+        // vara stängt, och ett mejl om det vore bara irriterande. Under dygnet
+        // kan kunden också ha ändrat uppgiften om var hen finns, eller
+        // frilansaren valt bort uppdrag från utlandet (migration 043).
         if (!disabled && item.kind === 'job') {
-          const { data: job, error: jobError } = await admin.from('jobs').select('status, archived_at').eq('id', String(item.path).split('/').pop()!).maybeSingle()
+          const { data: job, error: jobError } = await admin.from('jobs').select('status, archived_at, customer_abroad').eq('id', String(item.path).split('/').pop()!).maybeSingle()
           if (jobError) throw jobError
-          disabled = !job || job.status !== 'open' || job.archived_at !== null
+          disabled = !job || job.status !== 'open' || job.archived_at !== null || (job.customer_abroad && preferences?.email_foreign_jobs !== true)
         }
         // Påminnelsen om obesvarade offerter är meningslös om uppdraget stängts
         // eller alla offerter fått svar sedan den köades.
