@@ -3,7 +3,8 @@ import Link from '@/components/i18n/Link'
 import { loadAdminInsights, loadTrustReview, requireAdmin } from '@/lib/admin'
 import type { AdminJobReview, AdminPremium, AdminPremiumState } from '@/lib/admin-insights.mjs'
 import { premiumConfigured, stripeCustomerUrl, stripeTestMode } from '@/lib/stripe'
-import { reviewCompanyVerification, reviewJobNotifications } from './actions'
+import { removeJob, reviewCompanyVerification, reviewJobNotifications } from './actions'
+import { ConfirmButton } from '@/components/admin/ConfirmButton'
 import { formatOrgNumber } from '@/lib/trust.mjs'
 import { getCategoryLabel } from '@/lib/categories'
 import { formatCurrency } from '@/lib/utils'
@@ -31,6 +32,17 @@ const PREMIUM_STATE: Record<AdminPremiumState, { label: string; variant: 'succes
   ended: { label: 'Avslutad', variant: 'default' },
 }
 
+// Vad som händer med uppdragsmejlet. Ett uppdrag från utlandet kan sakna
+// mottagare helt, och då finns inget mejl att skicka eller stoppa.
+function mailStatus(job: AdminJobReview, stopped?: boolean) {
+  if (stopped) return `Du stoppade mejlet. ${job.notifiedDelivered} frilansare hann få det.`
+  if (job.recipients > 0) return `${job.notifiedDelivered} frilansare har fått mejlet. ${job.recipients} utan Premium får det ${when(job.waitingUntil)}.`
+  if (job.notifiedQueued > 0) return `${job.notifiedQueued} frilansare med Premium har fått mejlet, och inga andra får det.`
+  return job.abroad
+    ? 'Inga mejl går ut: ingen frilansare som tar emot uppdragsmejl i kategorin har valt att få uppdrag från utlandet.'
+    : 'Inga mejl går ut: ingen frilansare tar emot uppdragsmejl i kategorin.'
+}
+
 function JobReview({ job, stopped }: { job: AdminJobReview; stopped?: boolean }) {
   return (
     <li className="surface p-5 text-sm">
@@ -42,17 +54,17 @@ function JobReview({ job, stopped }: { job: AdminJobReview; stopped?: boolean })
         {job.customerEmail ? ` (${job.customerEmail})` : ''} · {when(job.createdAt)}
         {job.budget ? ` · budget ${formatCurrency(job.budget)}` : ''}
       </p>
-      <p className="mt-2 text-slate-600">
-        {stopped
-          ? `Du stoppade mejlet. ${job.notifiedDelivered} frilansare hann få det.`
-          : `${job.notifiedDelivered} frilansare har fått mejlet. ${job.recipients} utan Premium får det ${when(job.waitingUntil)}.`}
-      </p>
+      <p className="mt-2 text-slate-600">{mailStatus(job, stopped)}</p>
       <form action={reviewJobNotifications} className="mt-4 flex flex-wrap items-center gap-2">
         <input type="hidden" name="job_id" value={job.id} />
         <button name="decision" value="approve" className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">
-          {stopped ? 'Skicka ändå' : 'Skicka nu'} till {job.recipients} frilansare
+          {job.recipients > 0 ? `${stopped ? 'Skicka ändå' : 'Skicka nu'} till ${job.recipients} frilansare` : stopped ? 'Godkänn ändå' : 'Godkänn'}
         </button>
-        {!stopped && <button name="decision" value="reject" className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50">Stoppa mejlet</button>}
+        {!stopped && job.recipients > 0 && <button name="decision" value="reject" className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50">Stoppa mejlet</button>}
+        <ConfirmButton formAction={removeJob} question={`Ta bort ”${job.title}”? Uppdraget stängs för offerter och försvinner från sajtens listor. Det går inte att ångra.`}
+          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700">
+          Ta bort uppdraget
+        </ConfirmButton>
       </form>
     </li>
   )
@@ -105,10 +117,10 @@ export default async function AdminPage() {
 
       <div className="mt-12 space-y-12">
         {(pendingJobReviews.length > 0 || stoppedJobReviews.length > 0) && (
-          <Section id="godkann" title="Nya uppdrag" description="Frilansare med Premium får mejl om ett nytt uppdrag direkt, och övriga ett dygn senare. Under tiden kan du skicka mejlet till alla direkt, eller stoppa det om uppdraget ser ut som bluff. Gör du ingenting går mejlet ut när dygnet är slut. Uppdraget ligger kvar på sajten även om mejlet stoppas, och förfrågningar till en viss frilansare påverkas inte.">
+          <Section id="godkann" title="Nya uppdrag" description="Varje nytt publikt uppdrag från en riktig kund hamnar här i en vecka, eller tills du godkänt det. Frilansare med Premium får mejl om uppdraget direkt, och övriga ett dygn senare. Under tiden kan du skicka mejlet till alla direkt, eller stoppa det. Gör du ingenting går mejlet ut när dygnet är slut. Ett stoppat mejl tar inte bort uppdraget från sajten. Ser uppdraget ut som bluff kan du ta bort det: då stängs det för offerter och försvinner från listorna. Förfrågningar till en viss frilansare påverkas inte.">
             {pendingJobReviews.length > 0
               ? <ul className="space-y-3">{pendingJobReviews.map(job => <JobReview key={job.id} job={job} />)}</ul>
-              : <p className="surface p-5 text-sm text-slate-600">Inga uppdragsmejl väntar just nu.</p>}
+              : <p className="surface p-5 text-sm text-slate-600">Inga nya uppdrag väntar på granskning just nu.</p>}
             {stoppedJobReviews.length > 0 && (
               <details className="mt-4">
                 <summary className="cursor-pointer text-sm font-semibold text-slate-600 hover:text-slate-900">Stoppade uppdrag som fortfarande är öppna ({stoppedJobReviews.length})</summary>

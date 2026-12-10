@@ -198,9 +198,29 @@ test('nya uppdrag listas medan mejlet till gratiskonton väntar, och stoppade ka
   assert.deepEqual(insights.pendingJobReviews.map(row => [row.id, row.recipients, row.notifiedDelivered, row.waitingUntil]), [['wait', 2, 1, later(3)]])
   // early bevakar juridik, late har stängt av uppdragsmejl.
   assert.deepEqual(insights.stoppedJobReviews.map(row => [row.id, row.recipients]), [['stop', 1]])
-  assert.match(insights.alerts.map(alert => alert.text).join('\n'), /1 nytt uppdrag har mejl som väntar/)
+  assert.match(insights.alerts.map(alert => alert.text).join('\n'), /1 nytt uppdrag väntar på granskning under Nya uppdrag högst upp, 1 med mejl som går ut/)
   assert.equal(insights.externalJobs.find(row => row.id === 'early-sent').notificationReview, 'approved')
   assert.equal(insights.externalJobs.find(row => row.id === 'real').notificationReview, null)
+})
+
+test('ett nytt uppdrag från en riktig kund listas en vecka även när inga mejl väntar', () => {
+  const input = fixture()
+  const job = (id, extra = {}) => ({ id, customer_id: 'buyer', requested_provider_id: null, service_id: null, title: id, category: 'design', budget: null, status: 'open', archived_at: null, created_at: daysAgo(1), ...extra })
+  input.jobs.push(
+    // Ingen har valt uppdrag från utlandet, så inget mejl köades.
+    job('abroad', { customer_abroad: true }),
+    // Bara frilansare med Premium bevakar kategorin, och de har redan fått mejlet.
+    job('premium-only', { created_at: daysAgo(2) }),
+    job('old', { created_at: daysAgo(8) }),
+    job('approved'),
+    job('removed', { status: 'closed', archived_at: daysAgo(0) }),
+    job('own', { customer_id: 'theo' }),
+  )
+  input.outbox.push({ kind: 'job', path: '/jobs/premium-only', sent_at: daysAgo(2), attempts: 1, available_at: daysAgo(2), created_at: daysAgo(2) })
+  input.jobReviews = [{ job_id: 'approved', status: 'approved', reviewed_at: daysAgo(1) }]
+  const insights = buildAdminInsights(input, now)
+  assert.deepEqual(insights.pendingJobReviews.map(row => [row.id, row.recipients, row.notifiedQueued]), [['premium-only', 0, 1], ['abroad', 0, 0]])
+  assert.match(insights.alerts.map(alert => alert.text).join('\n'), /2 nya uppdrag väntar på granskning under Nya uppdrag högst upp\./)
 })
 
 test('ett stoppat uppdrag från utlandet skickas bara till frilansare som valt sådana', () => {

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/admin'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isUuid } from '@/lib/validation'
+import { refreshPublicJobSurfaces } from '@/lib/revalidate'
 import { verificationResultContent } from '@/lib/notification-content'
 import { isLocale } from '@/i18n/config'
 import { createT } from '@/i18n/translate'
@@ -18,6 +19,24 @@ export async function reviewJobNotifications(form: FormData) {
   if (!isUuid(jobId) || (decision !== 'approve' && decision !== 'reject')) throw new Error('Ogiltigt beslut.')
   const { error } = await createAdminClient().rpc('review_job_notifications', { p_job_id: jobId, p_approve: decision === 'approve' })
   if (error) throw new Error('Beslutet kunde inte sparas.')
+  revalidatePath('/admin')
+}
+
+// Admin tar bort ett uppdrag som ser ut som bluff. Det arkiveras som när
+// kunden gör det själv (archive_job): det stängs för offerter, försvinner ur
+// listorna och kan inte öppnas igen. Frilansare med en väntande offert får
+// mejl om att uppdraget stängts (039), och kön skickar inga fler uppdragsmejl
+// om det. Kunden får inget besked.
+export async function removeJob(form: FormData) {
+  await requireAdmin()
+  const jobId = form.get('job_id')
+  if (!isUuid(jobId)) throw new Error('Ogiltigt uppdrag.')
+  const { error } = await createAdminClient().from('jobs')
+    .update({ archived_at: new Date().toISOString(), status: 'closed' })
+    .eq('id', jobId)
+    .is('archived_at', null)
+  if (error) throw new Error('Uppdraget kunde inte tas bort.')
+  refreshPublicJobSurfaces()
   revalidatePath('/admin')
 }
 

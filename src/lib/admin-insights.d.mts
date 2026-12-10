@@ -154,7 +154,11 @@ export interface AdminInsights {
   people: AdminPerson[]
   internalJobs: AdminJob[]
   externalJobs: AdminJob[]
-  /** Öppna uppdrag vars mejl till gratiskonton väntar på dygnet, äldst först. recipients är hur många som väntar. */
+  /**
+   * Öppna publika uppdrag som admin inte tagit ställning till, äldst först: de vars mejl till gratiskonton
+   * väntar på dygnet, och varje uppdrag från en riktig kund den första veckan. recipients är hur många mejl som
+   * väntar, och kan vara 0.
+   */
   pendingJobReviews: AdminJobReview[]
   /** Öppna uppdrag där admin stoppat mejlet. De kan skickas ändå. */
   stoppedJobReviews: AdminJobReview[]

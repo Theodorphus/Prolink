@@ -200,16 +200,20 @@ export function buildAdminInsights(input, now = Date.now()) {
   const internalJobs = allJobs.filter(job => isInternal(job.customerId))
   const externalJobs = allJobs.filter(job => !isInternal(job.customerId))
 
-  // Öppna publika uppdrag vars mejl till gratiskonton väntar på dygnet, och de
-  // admin stoppat (som kan skickas ändå), äldst först. Ett väntande mejl går
-  // till dem som redan står i kön. Ett stoppat köas på nytt som i
-  // review_job_notifications: frilansare som tar emot uppdragsmejl och bevakar
-  // kategorin, eller alla kategorier, och för utländska uppdrag valt att få
-  // sådana, utom de som redan fått mejlet.
+  // Öppna publika uppdrag som admin inte tagit ställning till, och de admin
+  // stoppat (som kan skickas ändå), äldst först. Ett nytt uppdrag från en
+  // riktig kund listas i en vecka även när inga mejl väntar: ett uppdrag från
+  // utlandet kan sakna mottagare, eller bara ha mottagare med Premium, och ska
+  // ändå kunna godkännas eller tas bort. Interna uppdrag listas bara medan
+  // deras mejl väntar. Ett väntande mejl går till dem som redan står i kön. Ett
+  // stoppat köas på nytt som i review_job_notifications: frilansare som tar
+  // emot uppdragsmejl och bevakar kategorin, eller alla kategorier, och för
+  // utländska uppdrag valt att få sådana, utom de som redan fått mejlet.
   const providers = people.filter(person => person.role === 'provider')
   const asReview = job => ({ ...job, customerInternal: isInternal(job.customerId), recipients: job.notifiedWaiting })
   const open = job => !job.direct && job.status === 'open'
-  const pendingJobReviews = allJobs.filter(job => open(job) && !job.notificationReview && job.notifiedWaiting > 0).map(asReview).reverse()
+  const pendingJobReviews = allJobs.filter(job => open(job) && !job.notificationReview
+    && (job.notifiedWaiting > 0 || (!isInternal(job.customerId) && within(job.createdAt, now, 7)))).map(asReview).reverse()
   const stoppedJobReviews = allJobs.filter(job => open(job) && job.notificationReview === 'rejected').map(job => ({
     ...asReview(job),
     recipients: Math.max(0, providers.filter(person => person.id !== job.customerId && person.jobEmails !== false
@@ -354,7 +358,11 @@ export function buildAdminInsights(input, now = Date.now()) {
   // Det som kräver uppmärksamhet, i prioritetsordning.
   const alerts = []
   if (notifications.failed > 0) alerts.push({ level: 'critical', text: `${notifications.failed} mejlnotiser har misslyckats åtta gånger och skickas inte längre. Kontrollera Resend och avsändardomänen.` })
-  if (pendingJobReviews.length) alerts.push({ level: 'info', text: `${pendingJobReviews.length} ${pendingJobReviews.length === 1 ? 'nytt uppdrag' : 'nya uppdrag'} har mejl som väntar på dygnet innan frilansare utan Premium får dem. Skicka dem direkt eller stoppa dem under Nya uppdrag högst upp.` })
+  if (pendingJobReviews.length) {
+    const count = pendingJobReviews.length
+    const waiting = pendingJobReviews.filter(job => job.recipients > 0).length
+    alerts.push({ level: 'info', text: `${count} ${count === 1 ? 'nytt uppdrag väntar' : 'nya uppdrag väntar'} på granskning under Nya uppdrag högst upp${waiting ? `, ${waiting} med mejl som går ut till frilansare utan Premium när dygnet är slut` : ''}.` })
+  }
   if (notifications.retrying > 0) alerts.push({ level: 'warning', text: `${notifications.retrying} mejlnotiser har misslyckats minst en gång och försöks igen.` })
   if (premium.failed > 0) alerts.push({ level: 'warning', text: `${premium.failed} ${premium.failed === 1 ? 'Premium-medlem har' : 'Premium-medlemmar har'} en misslyckad betalning och har förlorat förmånerna tills Stripe lyckas dra pengarna. Se Premium nedan.` })
   const unanswered = externalJobs.filter(j => j.status === 'open' && j.offers.length === 0 && !within(j.createdAt, now, 2))

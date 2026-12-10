@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
   // Översätts i bakgrunden så att första engelska besökaren slipper vänta.
   after(() => warmTranslation('job', data))
   // Admin får veta om nya publika uppdrag, för att kunna skicka mejlet till
-  // frilansarna i förtid eller stoppa det.
+  // frilansarna i förtid, stoppa det eller ta bort uppdraget.
   if (!data.requested_provider_id) after(() => notifyAdminsOfJob(data, user))
 
   return NextResponse.json(data, { status: 201 })
