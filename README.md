@@ -169,6 +169,13 @@ removes every unsent email for the assignment, including premium ones the queue 
 sent yet, but does not hide the assignment, and a stopped email can still be sent later.
 Requests to one provider are emailed at once and are not affected.
 
+Every new public assignment from a real customer is listed for a week, or until the
+admin approves it, even when no email is waiting. An assignment from abroad may have
+no recipients at all, and the admin email says so instead of offering to stop an email
+that does not exist. **Ta bort uppdraget** archives the assignment the same way the
+customer's own archive does: it closes to offers, leaves the lists and cannot reopen.
+Providers with a pending offer are told the assignment closed; the customer is not.
+
 ### Assignments from clients abroad (migration 043)
 
 Customers publishing a public assignment must say whether they are based in Sweden or
